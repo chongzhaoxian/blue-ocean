@@ -10,7 +10,7 @@ Stores S01–S20 are the mall candidates for the documented demo. The generator'
 
 ## Daily in-store sales
 
-The [synthetic sales snapshots](exports/sales/) contain the seed 1 full-network exports through 1 November 2026. Use `syn_sales_daily.csv` for A–F reporting and `syn_sales_daily_detail.csv` for audience, subcategory and collection analysis. Choose one grain per analysis to avoid counting the same sales twice.
+Generate the seed 1 full-network exports through 1 November 2026 in the local data folder using the command below. Use `syn_sales_daily.csv` for A–F reporting and `syn_sales_daily_detail.csv` for audience, subcategory and collection analysis. Choose one grain per analysis to avoid counting the same sales twice.
 
 The **SYNTHETIC** full-network sales export uses all 30 stores from the master. It has one row per store, open date and category, with `units` and `value_rm`. Join on `store_id`. Categories A–F map to womenswear, menswear, sportswear and kidswear in the [sales plan](in_store_sales_plan.json). The plan holds synthetic price, assortment and demand assumptions. The builder uses each store's opening date, size and format with the published holiday and school-break inputs and the month-end payday assumption.
 
