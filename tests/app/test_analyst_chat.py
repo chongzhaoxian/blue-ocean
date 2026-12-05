@@ -79,3 +79,24 @@ def test_chat_keeps_new_answers_above_the_composer(monkeypatch):
     assert [node.type for node in app.main if node.type in {"chat_message", "chat_input"}] == [
         "chat_message", "chat_message", "chat_input",
     ]
+
+
+def test_internal_chat_shows_the_answer_without_a_logged_evidence_dropdown(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from app import analyst_chat
+
+    evidence = {"text": "The saved reviewer result was inconclusive.", "call_ids": ["review"]}
+    monkeypatch.setattr(analyst_chat, "make_client", object)
+    monkeypatch.setattr(analyst_chat, "review_answer", lambda *_: ("The result was inconclusive.", [evidence]))
+    app = AppTest.from_string(
+        "from app.analyst_chat import present_analyst_chat\n"
+        "present_analyst_chat(None, {}, "
+        "{'text': 'Saved weekly performance', 'call_ids': ['sales']})"
+    ).run()
+
+    app.chat_input[0].set_value("How was performance?").run()
+
+    assert not app.exception
+    assert [message.name for message in app.chat_message] == ["user", "assistant"]
+    assert any("The result was inconclusive." in html.proto.body for html in app.chat_message[1].get("html"))
+    assert not app.expander

@@ -174,12 +174,6 @@ def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: 
             st.html(f'<p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">{answer}</p>')
             if message["role"] == "assistant" and public:
                 st.caption("Public sources")
-            if not public and sources:
-                with st.expander("Logged evidence"):
-                    for fact in sources:
-                        st.html(f"<p>{escape(fact['text'])}</p>")
-                        if fact["call_ids"]:
-                            st.caption(f"Logged calls · {', '.join(fact['call_ids'])}")
 
     def reveal_reply():
         st.html(
