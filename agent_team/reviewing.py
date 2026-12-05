@@ -23,7 +23,7 @@ Revision = Callable[[Finding, str, RunLogWriter], Awaitable[Finding]]
 @dataclass(frozen=True)
 class ReviewedFinding:
     finding: Finding
-    verdict: Verdict
+    verdict: Verdict | None
 
 
 def make_reviewer(tools: Mapping[str, Tool], *, revise: Revision | None = None):
@@ -32,28 +32,38 @@ def make_reviewer(tools: Mapping[str, Tool], *, revise: Revision | None = None):
 
     async def review(finding: Finding, writer: RunLogWriter) -> ReviewedFinding:
         allowed = _ALLOWED[finding.cause]
+        nearby_opening = False
 
         def call_tool(name: str, /, **inputs):
+            nonlocal nearby_opening
             if (name not in allowed or name not in bound
                     or inputs.get("store_id") != finding.store_id):
                 raise ValueError(f"reviewer tool not available for this finding: {name}")
-            return call_logged_tool(writer, "reviewer", bound[name], **inputs).model_dump(mode="json")
+            evidence = call_logged_tool(writer, "reviewer", bound[name], **inputs)
+            if name == "nearby_competitors":
+                nearby_opening = bool(evidence.details["competitors"])
+            return evidence.model_dump(mode="json")
 
         rule = _RULES[finding.cause]
-        try:
-            verdict = Verdict.model_validate(rule(finding.model_dump(), call_tool))
-        except ValueError as exc:
-            if (revise is None or finding.cause != "competition"
-                    or str(exc) != "Competition subject must match a logged nearby opening."):
-                raise
-            verdict = None
-            reason = str(exc)
-        else:
-            reason = verdict.reason
+        unmatched = "Competition subject must match a logged nearby opening."
 
+        def check(candidate: Finding, *, sent_back: bool = False) -> Verdict | None:
+            try:
+                return Verdict.model_validate(rule(
+                    candidate.model_dump(), call_tool, sent_back=sent_back,
+                ))
+            except ValueError as exc:
+                if candidate.cause != "competition" or str(exc) != unmatched:
+                    raise
+                return None
+
+        verdict = check(finding)
+        if verdict is None and not nearby_opening:
+            return ReviewedFinding(finding, None)
         if revise is None or (verdict is not None and verdict.result == "accepted"):
             return ReviewedFinding(finding, verdict)
 
+        reason = unmatched if verdict is None else verdict.reason
         revised = await revise(finding.model_copy(deep=True), reason, writer)
         if (revised.run_id, revised.store_id, revised.cause) != (
             finding.run_id, finding.store_id, finding.cause,
@@ -61,8 +71,7 @@ def make_reviewer(tools: Mapping[str, Tool], *, revise: Revision | None = None):
             raise ValueError("revision must use a new finding ID for the same run, store and cause")
         if revised.run_id != writer.run_id:
             raise ValueError("revision does not belong to the current run")
-        final = Verdict.model_validate(rule(revised.model_dump(), call_tool, sent_back=True))
-        return ReviewedFinding(revised, final)
+        return ReviewedFinding(revised, check(revised, sent_back=True))
 
     return review
 
