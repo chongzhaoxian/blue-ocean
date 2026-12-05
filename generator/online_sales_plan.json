@@ -4,7 +4,6 @@
   "grid_coverage_m": 6000,
   "distance_decay_m": 2300,
   "average_order_rm": 135,
-  "payday_day_of_month": 25,
   "demand_multiplier": {
     "weekend": 1.15,
     "public_holiday": 1.08,

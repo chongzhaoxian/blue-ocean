@@ -33,7 +33,7 @@ Use the [assortment catalog](in_store_assortment.csv) to split daily A–F sales
 
 ## Daily online sales
 
-The **SYNTHETIC** online export uses the same date window, store openings and revenue assumptions as the full-network in-store sales. The annual online targets use the shared 15%, 17% and 19% channel shares and the in-store targets. The 2026 export ends on 1 November, so its sales cover part of the year. The [online sales plan](online_sales_plan.json) boosts demand on the 25th of each month and on the 9.9, 10.10, 11.11 and 12.12 campaigns from the calendar. These online-only weights redistribute annual revenue across dates.
+The **SYNTHETIC** online export uses the same date window, store openings and revenue assumptions as the full-network in-store sales. The annual online targets use the shared 15%, 17% and 19% channel shares and the in-store targets. The 2026 export ends on 1 November, so its sales cover part of the year. The [online sales plan](online_sales_plan.json) boosts demand on the last calendar day of each month and on the 9.9, 10.10, 11.11 and 12.12 campaigns from the calendar. These online-only weights redistribute annual revenue across dates.
 
 - `syn_delivery_cells.csv` maps cell IDs to latitude and longitude. These are the centres of synthetic 1 km UTM cells within 6 km of a store pin. The grid contains only geometry and IDs. Population, district income and delivery addresses are outside this export.
 - `syn_online_daily.csv` has one row for each cell and date, with `orders` and `value_rm`. Stores contribute demand only after opening, and their contribution decreases with distance from the cell.

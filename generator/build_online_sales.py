@@ -17,6 +17,7 @@ from config.constants import AS_OF_WEEK, FIRST_WEEK, ONLINE_SHARE
 from .build_in_store_sales import CENTS_PER_RM, HERE
 from .calendar.build_calendar import (
     dates_between,
+    is_payday,
     iso_monday,
     read_events,
     read_mega_sale_dates,
@@ -66,7 +67,7 @@ def daily_budgets(year, target_cents, store_openings, store_weights, plan, holid
             weight *= factors['weekend']
         if day in holidays:
             weight *= factors['public_holiday']
-        if day.day == plan['payday_day_of_month']:
+        if is_payday(day):
             weight *= factors['payday']
         if (day.month, day.day) in mega_sales:
             weight *= factors['mega_sale']
