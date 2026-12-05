@@ -98,7 +98,6 @@ if __name__ == "__main__":
         from app.weekly_brief import iso_week, present_key_events, present_store_findings, present_weekly_brief
 
         investigations = dashboard_investigations(world_sha256)
-        st.title("Weekly overview")
         weeks = (sorted({day for period in sales["periods"] for day in period["recent"]}, reverse=True)
                  if sales is not None and sales.get("periods") else [])
         week = st.session_state.get("reporting_week")
@@ -106,18 +105,16 @@ if __name__ == "__main__":
             week = weeks[0] if weeks else None
             if week:
                 st.session_state["reporting_week"] = week
-        weekly_fact = present_weekly_brief(sales, week, investigations) if week else None
-
-        focus, events = st.columns([1, 1], gap="large")
-        with focus:
+        overview, details = st.tabs(["Weekly overview", "Sales, map & stores"])
+        with overview:
+            st.title("Weekly overview")
+            weekly_fact = present_weekly_brief(sales, week, investigations) if week else None
             present_store_findings(investigations)
-        with events:
             present_key_events()
+            with st.container(key="weekly_follow_up"):
+                present_analyst_chat(sales, investigations, weekly_fact)
 
-        with st.container(key="weekly_follow_up"):
-            present_analyst_chat(sales, investigations, weekly_fact)
-
-        with st.expander("Sales, map, and store details"):
+        with details:
             if week:
                 st.selectbox("Reporting week", weeks, key="reporting_week",
                              format_func=lambda value: iso_week(date.fromisoformat(value)))

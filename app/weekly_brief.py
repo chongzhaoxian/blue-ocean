@@ -100,6 +100,7 @@ def present_store_findings(investigations: dict) -> None:
         text = "No stores were flagged in the recorded peer scan." if peer_scan else "No matching peer scan is available."
         st.caption(text)
         return
+    st.caption("Latest saved investigations for this dataset")
     items = []
     for store_id in flagged:
         review = investigations["stores"].get(store_id)

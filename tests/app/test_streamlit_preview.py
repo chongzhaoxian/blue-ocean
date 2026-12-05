@@ -19,9 +19,15 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     app = AppTest.from_file(str(repo / "app" / "main.py")).run()
 
     assert not app.exception
-    assert not app.radio and not app.tabs
-    assert len(app.chat_input) == 1
-    frames = app.get("iframe")
+    assert not app.radio and not app.expander
+    assert [tab.label for tab in app.tabs] == ["Weekly overview", "Sales, map & stores"]
+    overview, details = app.tabs
+    assert [heading.value for heading in overview.subheader][:2] == [
+        "Stores to focus on", "Key events and competitor news",
+    ]
+    assert not overview.get("column")
+    assert len(overview.chat_input) == 1
+    frames = details.get("iframe")
     assert len(frames) == 1
     html = frames[0].proto.srcdoc
     assert 'id="page"' in html

@@ -89,4 +89,4 @@ a dated public market snapshot. The follow-up box selects saved store
 evidence or public web sources based on the question. Public web requests
 carry only the public question and public chat history. Both chat paths use
 GPT-6.2 Sol with Fast processing requested. Historical weeks and detailed
-store, trend and map controls are in **Sales, map, and store details**.
+store, trend and map controls are in the **Sales, map & stores** tab.
