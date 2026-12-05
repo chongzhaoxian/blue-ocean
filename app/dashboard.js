@@ -71,7 +71,8 @@ const hasPeerScan = Boolean(peerScan && peerScan.fixture === !generated &&
   peerFlags.size === baseSales.length && peerRows.length === baseSales.length &&
   baseSales.every(({ id }) => typeof peerFlags.get(id)?.flagged === "boolean"));
 const areas = [...new Set(baseSales.map(({ area }) => area))];
-const storeFormat = ({ store_format }) => store_format?.trim().toLowerCase() || "unavailable";
+const storeFormat = ({ display_store_format, store_format }) =>
+  (display_store_format ?? store_format)?.trim().toLowerCase() || "unavailable";
 const formatLabel = (format) => formatIcons.get(format)?.label ?? (format === "unavailable" ? "Unspecified" : format);
 const storeFormats = [...new Set(baseSales.map(storeFormat))].sort();
 if (!baseSales.some(({ id }) => id === state.store)) state.store = baseSales[0].id;
@@ -188,10 +189,10 @@ function storeLocations() {
   const position = (value, min, max) => max === min ? 50 : 12 + (value - min) / (max - min) * 76;
   const displayedFormats = new Map();
   const markers = located.map((store) => {
-    const { id, name, size_band, store_format, opened, area_name, map_reference, flagged, change } = store;
+    const { id, name, size_band, opened, area_name, map_reference, flagged, change } = store;
     const { lat, lon } = mapPoint(store);
-    const format = formatIcons.get(store_format?.trim().toLowerCase()) ??
-      { shape: "unknown", label: store_format || "Format unavailable" };
+    const formatId = storeFormat(store);
+    const format = formatIcons.get(formatId) ?? { shape: "unknown", label: formatLabel(formatId) };
     displayedFormats.set(format.shape, format.shape === "unknown" ? "Other or unavailable" : format.label);
     const size = size_band || "Unavailable";
     const yoy = percent(change);
@@ -448,9 +449,9 @@ function renderRows() {
   const rows = scope.filter(({ id, name, area, flagged }) =>
     `${id} ${name} ${area}`.toLowerCase().includes(state.query.toLowerCase().trim()) &&
     (state.filter === "all" || flagged === (state.filter === "flagged")));
-  document.querySelector("#store-rows").innerHTML = rows.map(({ id, name, area, area_name, opened, change, flagged, store_format }) =>
+  document.querySelector("#store-rows").innerHTML = rows.map(({ id, name, area, area_name, opened, change, flagged, store_format, display_store_format }) =>
     `<tr><td><button class="store-label store-details-link" data-store="${html(id)}"><span class="store-icon" aria-hidden="true">▥</span>${html(name || id)}</button></td>
-    <td>${html(formatLabel(storeFormat({ store_format })))}</td><td>${html(area)}${area_name ? `<small>${html(area_name)}</small>` : ""}</td>
+    <td>${html(formatLabel(storeFormat({ store_format, display_store_format })))}</td><td>${html(area)}${area_name ? `<small>${html(area_name)}</small>` : ""}</td>
     <td class="opening-date">${opened ? openingDate(opened) : "—"}</td>
     <td><strong class="${change < 0 ? "negative" : "teal-text"}">${percent(change)}</strong></td>
     ${hasPeerScan ? `<td>${peerGap(id)}</td>` : ""}
