@@ -2,9 +2,18 @@
 
 ## Submission
 
-Plan to submit by **4:30 p.m. Malaysia time**. The briefing’s agenda lists 5:00 p.m., but its submission slide explicitly gives 4:30 p.m. as the cutoff, and the separate participant handout also lists 4:30 p.m. The team’s filing target remains 4:15 p.m. Confirm the official cutoff and the Google Form with the organisers.
+Submit once per team by **4:30 p.m. Malaysia time**. The [official submission form](https://docs.google.com/forms/d/e/1FAIpQLScC0-c3r9svmv7yDUMNYWs_3WnT2bhKz4fsSe1vMhbwOZkp7g/viewform) confirms that submissions after 4:30 p.m. are disqualified. Its cutoff matches the briefing’s submission slide and the participant handout. The briefing’s agenda lists 5:00 p.m. Keep the team’s filing target at 4:15 p.m.
 
-Submit once per team via the Google Form. Provide the shareable Google Doc with project details and code assets, a write-up covering the problem, solution, build direction and use of Codex, an optional demo or prototype link, and declarations about any existing work used and what was built during the hackathon.
+Prepare these form responses:
+
+- Group number and team name.
+- The team contact’s name and email.
+- A project write-up of **at most 1,500 characters** covering the problem, solution, build direction and how the team used Codex.
+- The **public GitHub repository URL**. Complete the team’s owner check before changing the repository visibility, then verify the URL opens while signed out.
+- A deployed prototype or live demo URL, if available.
+- The existing-project declaration. If the submission builds on an existing personal or open-source project, provide the original repository links and describe the features or components built on-site during the hackathon.
+
+The briefing also asks for a shareable Google Doc with project details and code assets. The live form has no dedicated Google Doc field, so keep the document ready and ask the organisers where they want that link.
 
 ## Judging
 
