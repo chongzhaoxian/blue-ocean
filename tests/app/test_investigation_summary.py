@@ -98,3 +98,12 @@ def test_streamlit_includes_validated_replay_summary(monkeypatch, tmp_path):
     assert 'id="next-action-email"' in html
     assert "Open email draft" in html
     assert "#153BB2" in html
+
+
+def test_online_shift_next_step_explains_when_to_intervene():
+    from app.investigation_summary import CAUSE_ACTIONS
+
+    action = CAUSE_ACTIONS["online"]
+    assert "in-store and local online sales together" in action
+    assert "If there’s still a shortfall" in action
+    assert "Hold off on promotions" in action

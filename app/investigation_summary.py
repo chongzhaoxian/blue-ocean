@@ -15,7 +15,10 @@ CAUSE_LABELS = {
     "competition": "Competition",
 }
 CAUSE_ACTIONS = {
-    "online": "Trial a click-and-collect promotion and compare combined in-store and online sales with matched stores.",
+    "online": (
+        "Hold off on promotions. Compare in-store and local online sales together against similar stores. "
+        "If there’s still a shortfall, investigate what’s driving it."
+    ),
     "stock": "Check shelf availability and trial a replenishment change in the affected categories.",
     "competition": "Check the rival’s offer and trial a focused response against matched stores.",
 }
