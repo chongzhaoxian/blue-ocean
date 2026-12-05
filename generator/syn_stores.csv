@@ -1,0 +1,31 @@
+store_id,name,lat,lon,size_band,area_type,opened,area_name,store_format
+S01,Store 01,3.158,101.713,L,city centre,2023-01-14,KLCC,major mall
+S02,Store 02,3.118,101.677,L,city centre,2023-01-28,Mid Valley City,major mall
+S03,Store 03,3.129,101.728,L,city centre,2023-02-11,Maluri,major mall
+S04,Store 04,3.090,101.744,M,city centre,2023-02-25,Taman Segar,tier 2 mall
+S05,Store 05,3.171,101.652,M,city centre,2023-03-11,Mont Kiara,tier 2 mall
+S06,Store 06,3.215,101.640,M,city centre,2023-03-25,Kepong,tier 2 mall
+S07,Store 07,3.204,101.738,S,city centre,2023-04-08,Wangsa Maju,tier 3 mall
+S08,Store 08,3.198,101.719,M,city centre,2023-04-22,Setapak,tier 2 mall
+S09,Store 09,3.067,101.694,S,city centre,2023-05-06,Sri Petaling,tier 3 mall
+S10,Store 10,3.185,101.687,S,city centre,2023-05-20,Sentul,tier 3 mall
+S11,Store 11,3.151,101.615,L,suburban,2023-02-18,Bandar Utama,major mall
+S12,Store 12,3.073,101.607,L,suburban,2023-03-04,Bandar Sunway,major mall
+S13,Store 13,3.110,101.460,L,suburban,2023-04-15,Setia Alam,major mall
+S14,Store 14,3.005,101.441,L,suburban,2023-05-13,Bukit Tinggi Klang,major mall
+S15,Store 15,3.074,101.523,M,suburban,2023-06-03,Shah Alam Seksyen 14,tier 2 mall
+S16,Store 16,3.045,101.620,M,suburban,2023-06-17,Bandar Puchong Jaya,tier 2 mall
+S17,Store 17,2.937,101.711,M,suburban,2023-07-01,Putrajaya Presint 1,tier 2 mall
+S18,Store 18,2.992,101.789,S,suburban,2023-07-15,Kajang,tier 3 mall
+S19,Store 19,2.966,101.760,S,suburban,2023-07-29,Bandar Baru Bangi,tier 3 mall
+S20,Store 20,3.160,101.593,M,suburban,2023-08-12,Kota Damansara,tier 2 mall
+S21,Store 21,3.148,101.712,M,city centre,2024-02-17,Bukit Bintang,standalone
+S22,Store 22,3.130,101.686,S,city centre,2024-06-08,Brickfields,standalone
+S23,Store 23,3.180,101.716,M,city centre,2024-10-12,Titiwangsa,retail park
+S24,Store 24,3.187,101.666,M,city centre,2025-01-18,Segambut,retail park
+S25,Store 25,3.091,101.673,S,city centre,2025-04-19,Old Klang Road,standalone
+S26,Store 26,3.318,101.576,M,suburban,2025-08-09,Rawang,retail park
+S27,Store 27,2.924,101.654,S,suburban,2025-11-15,Cyberjaya,standalone
+S28,Store 28,3.145,101.763,S,suburban,2026-03-07,Ampang Jaya,standalone
+S29,Store 29,2.951,101.843,M,suburban,2026-07-18,Semenyih,retail park
+S30,Store 30,3.180,101.500,M,suburban,2026-10-17,City of Elmina,retail park
