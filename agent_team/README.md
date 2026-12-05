@@ -23,3 +23,21 @@ or equivalent mapping. Additional arguments are:
 Only the assigned tools are registered with the SDK. Tests use a scripted SDK
 model and deterministic S05-shaped tool envelopes. No API key or world file
 is needed for those tests. The adapters are not yet wired to Role D's tools.
+
+
+## B3 coordinator entry point
+
+Call `await run_investigation(header, has_gap=..., data_check=..., build_tools=...,
+reviewer=..., summarize=...)` from `agent_team.coordinator`. Pass the scan's
+holiday-aligned gap flag as `has_gap` and bind `data_check` to the chosen world.
+`build_tools(quality)` receives the logged data-check envelope and returns
+the tool adapters for B2. The coordinator defaults to the B2 analyst runner.
+
+- `await reviewer(finding, writer)` returns a verdict or equivalent mapping.
+  Use the writer for reviewer tool calls. The coordinator appends the verdict.
+- `await summarize(result, verdicts)` runs after the store result is logged.
+  The returned text is available as `investigation.summary`, not as a new
+  JSONL record.
+- If a flagged store has multiple accepted findings, pass a deterministic
+  `rank_accepted(findings)` that returns one accepted cause. The coordinator
+  does not choose a statistic or silently rank by analyst order.
