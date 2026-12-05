@@ -10,11 +10,8 @@ from openai import OpenAI, OpenAIError
 from pydantic import BaseModel
 import streamlit as st
 
+from agent_team.model_profile import SOL_FAST_TIER, SOL_MODEL
 from config.constants import DATA_DIR
-
-
-CHAT_MODEL = "gpt-6.2-sol"
-CHAT_TIER = "priority"
 
 
 class ReviewReply(BaseModel):
@@ -62,7 +59,7 @@ def review_facts(investigations: dict, stores: list[dict], scope: str) -> dict:
 
 def review_answer(client, question: str, facts: dict, history: list) -> tuple[str, list]:
     response = client.responses.parse(
-        model=CHAT_MODEL, service_tier=CHAT_TIER, reasoning={"effort": "low"}, store=False, max_output_tokens=500,
+        model=SOL_MODEL, service_tier=SOL_FAST_TIER, reasoning={"effort": "low"}, store=False, max_output_tokens=500,
         input=json.dumps({"question": question, "facts": facts, "history": history[-4:]}),
         text_format=ReviewReply,
         instructions=(
@@ -88,7 +85,7 @@ def review_answer(client, question: str, facts: dict, history: list) -> tuple[st
 
 def external_answer(client, question: str, history: list) -> tuple[str, list]:
     response = client.responses.create(
-        model=CHAT_MODEL, service_tier=CHAT_TIER, reasoning={"effort": "low"}, store=False,
+        model=SOL_MODEL, service_tier=SOL_FAST_TIER, reasoning={"effort": "low"}, store=False,
         tools=[{"type": "web_search", "search_context_size": "low"}], tool_choice="required",
         input=json.dumps({"question": question, "public_chat": history[-4:]}),
         instructions=(

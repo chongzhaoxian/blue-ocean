@@ -7,6 +7,10 @@ All store data is synthetic and labelled SYNTHETIC. Map and population data are 
 
 Each person on the team runs Codex on their own laptop. Your role's goal, deadlines and acceptance criteria are at the top of your role's brief in `docs/briefs/`; read them before every task.
 
+## Live testing and demo
+- The demo uses GPT-6.2 Sol (`gpt-6.2-sol`) with Fast processing requested (`service_tier=priority`) for model calls. The independent reviewer applies the deterministic rules.
+- The owner starts live investigations from their authenticated terminal. Use a fresh run ID and a labelled synthetic DuckDB. Treat saved runs as recordings.
+
 ## Hard rules
 - Never use or invent real company data, real retailer names, or internal business vocabulary. Stores are "Store 01" and so on; competitors are "Rival A" and so on.
 - Language models plan, choose and explain. **Every number shown to a user comes from a deterministic tool call** that is logged with a call_id.

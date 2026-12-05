@@ -39,7 +39,10 @@ def test_review_chat_does_not_attach_web_tools_or_invent_figures():
     facts = {"F1": {"text": "The saved reviewer result was inconclusive.", "call_ids": ["review"]}}
     result = review_answer(client, "Why?", facts, [])
     assert result[1] == list(facts.values())
-    assert "tools" not in client.responses.parse.call_args.kwargs
+    request = client.responses.parse.call_args.kwargs
+    assert request["model"] == "gpt-6.2-sol"
+    assert request["service_tier"] == "priority"
+    assert "tools" not in request
     client.responses.parse.return_value.output_parsed.answer = "The store fell 99%."
     with pytest.raises(ValueError):
         review_answer(client, "Why?", facts, [])

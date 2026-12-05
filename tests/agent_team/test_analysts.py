@@ -251,3 +251,16 @@ def test_all_analysts_use_shared_duckdb_fixture(tmp_path):
 
     fixture = Path(__file__).resolve().parents[2] / "fixtures/world_fixture.duckdb"
     check_analysts_on_duckdb_fixture(fixture, tmp_path)
+
+
+def test_default_analyst_uses_sol_fast(tmp_path, monkeypatch):
+    async def check_request(agent, *_args, **_kwargs):
+        assert agent.model == "gpt-6.2-sol"
+        assert agent.model_settings.extra_args["service_tier"] == "priority"
+        raise RuntimeError("request captured")
+
+    monkeypatch.setattr("agent_team.analysts.Runner.run", check_request)
+    tools = dict.fromkeys(ALLOWLISTS["online"], lambda **kwargs: {})
+    with RunLogWriter(header(), runs_dir=tmp_path) as writer:
+        with pytest.raises(RuntimeError, match="request captured"):
+            asyncio.run(run_analyst("online", writer, "S05", tools))

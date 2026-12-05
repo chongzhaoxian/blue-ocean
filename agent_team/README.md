@@ -1,5 +1,11 @@
 # Agent team
 
+## Demo model
+
+Analysts, revisions, and the AI summary default to GPT-6.2 Sol with Fast
+processing requested. The manager chat uses the same model and tier.
+The independent reviewer still applies Role D’s deterministic rules.
+
 ## B2 analyst entry point
 
 `await run_analyst(cause, writer, store_id, tools, model=...)` from

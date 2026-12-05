@@ -105,3 +105,17 @@ def test_finding_can_use_the_matching_typed_interval(tmp_path):
     path.write_text("".join(json.dumps(record) + "\n" for record in records))
 
     validate_replay_summary(path, GOOD)
+
+
+def test_default_summary_uses_sol_fast(tmp_path, monkeypatch):
+    from agent_team.summary import make_summary_agent
+
+    async def check_request(agent, *_args, **_kwargs):
+        assert agent.model == "gpt-6.2-sol"
+        assert agent.model_settings.extra_args["service_tier"] == "priority"
+        raise RuntimeError("request captured")
+
+    monkeypatch.setattr("agent_team.summary.Runner.run", check_request)
+    path, result = prepare_log(tmp_path)
+    with pytest.raises(RuntimeError, match="request captured"):
+        asyncio.run(make_summary_agent()(result, [], log_path=path))

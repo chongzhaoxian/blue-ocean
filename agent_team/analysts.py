@@ -5,6 +5,7 @@ from typing import Any, Callable, Mapping
 
 from agents import Agent, Model, RunConfig, Runner, function_tool
 
+from agent_team.model_profile import SOL_MODEL, sol_fast_settings
 from agent_team.numeric_evidence import validate_finding_numbers
 from agent_team.run_log import RunLogWriter, call_logged_tool
 from schemas import Finding, ToolEnvelope, Window
@@ -99,6 +100,7 @@ async def run_analyst(
             before_after, search_reviews,
         )
     }
+    model = SOL_MODEL if model is None else model
     analyst = Agent(
         name=f"{cause} analyst",
         instructions=f"{_COMMON} {_FOCUS[cause]}",
@@ -107,6 +109,7 @@ async def run_analyst(
         ],
         output_type=Finding,
         model=model,
+        **({"model_settings": sol_fast_settings()} if model == SOL_MODEL else {}),
     )
     request: dict[str, Any] = {"run_id": writer.run_id, "store_id": store_id}
     if revision is not None:
