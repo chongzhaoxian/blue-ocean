@@ -115,7 +115,6 @@ if __name__ == "__main__":
             if week:
                 st.session_state["reporting_week"] = week
         if investigations.get("rehearsal"):
-            st.info("Synthetic rehearsal · Recorded reviewer checks")
             for error in investigations["errors"]:
                 st.error(error["reason"])
         overview, details = st.tabs(["Weekly overview", "Sales, map & stores"])

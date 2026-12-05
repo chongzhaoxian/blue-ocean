@@ -248,3 +248,17 @@ def test_rehearsal_rejects_a_report_for_another_world(tmp_path):
     (tmp_path / "manifest.json").write_text(json.dumps({"world_sha256": "original"}))
     with pytest.raises(ValueError, match="different sales world"):
         load_rehearsal(tmp_path, "different")
+
+
+def test_rehearsal_overview_keeps_synthetic_badge_without_extra_banner(sales_world, monkeypatch, tmp_path):
+    from app import rehearsal
+
+    monkeypatch.setenv("BO_SALES_DB", str(sales_world))
+    monkeypatch.setenv("BO_REHEARSAL_DIR", str(tmp_path))
+    monkeypatch.setattr(rehearsal, "load_rehearsal",
+                        lambda directory, world_hash: {"rehearsal": True, "stores": {}, "errors": []})
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[2] / "app" / "main.py")).run()
+
+    assert not app.exception
+    assert not app.info
+    assert any("SYNTHETIC" in element.proto.body for element in app.get("html"))
