@@ -339,8 +339,14 @@ function reviewedFindings(store, linkToEvidence = false) {
       <p>Open the store evidence to see its sales, stockouts, competition and reviews.</p>
       ${investigations.errors.length ? "<p>Some run logs could not be validated.</p>" : ""}${evidence}</section>`;
   }
-  const verdicts = run.verdicts.map(({ cause, result, reason, rule }) =>
-    `<li><strong>${html(cause)} · ${html(result)}</strong><p>${html(reason)}</p><small>${html(rule)}</small></li>`).join("");
+  const evidenceLinks = (ids, label) => ids.map((id) => {
+    const tool = run.calls[id].tool.replaceAll("_", " ");
+    return `<button class="trace-link" data-evidence-store="${html(store.id)}"
+      data-evidence-call="${html(id)}">${html(label)} · ${html(tool)}</button>`;
+  }).join("");
+  const verdicts = run.verdicts.map(({ cause, result, reason, rule, finding_call_ids, call_ids }) =>
+    `<li><strong>${html(cause)} · ${html(result)}</strong><p>${html(reason)}</p><small>${html(rule)}</small>
+      <p>${evidenceLinks(finding_call_ids, "Finding evidence")} ${evidenceLinks(call_ids, "Reviewer evidence")}</p></li>`).join("");
   return `<section class="panel detail reviewed-finding">
     <div class="detail-header"><h3>${html(run.title)}</h3>
       <span class="pill neutral">${run.fixture ? "Fixture replay" : "Reviewed investigation"}</span></div>
@@ -784,8 +790,12 @@ function updateSelection(group, value, keepMenu) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { page: destination, store, scope, filter, trace: callId, go, clearFilter } = button.dataset;
-  if (scope) {
+  const { page: destination, store, scope, filter, trace: callId, go, clearFilter,
+    evidenceStore, evidenceCall } = button.dataset;
+  if (evidenceCall) {
+    const calls = investigations.stores[evidenceStore]?.calls;
+    if (calls && Object.hasOwn(calls, evidenceCall)) showTrace(calls[evidenceCall]);
+  } else if (scope) {
     updateSelection("store", scope, false);
   } else if (clearFilter !== undefined) {
     updateSelection(clearFilter, "", true);
@@ -808,12 +818,16 @@ document.addEventListener("click", (event) => {
           sales: sales.find(({ id }) => id === state.store),
           peerComparison: generated ? undefined : preview.stores.find(([id]) => id === state.store) }
       : preview.calls[callId];
-    const output = document.createElement("pre");
-    output.textContent = JSON.stringify(entry, null, 2);
-    document.querySelector("#trace-content").replaceChildren(output);
-    dialog.showModal();
+    showTrace(entry);
   }
 });
+
+function showTrace(entry) {
+  const output = document.createElement("pre");
+  output.textContent = JSON.stringify(entry, null, 2);
+  document.querySelector("#trace-content").replaceChildren(output);
+  dialog.showModal();
+}
 
 page.addEventListener("input", (event) => {
   if (event.target.id === "search") {

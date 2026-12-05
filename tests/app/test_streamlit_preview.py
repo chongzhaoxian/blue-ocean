@@ -1,9 +1,12 @@
+import json
 from pathlib import Path
+from shutil import copyfile
 
 import duckdb
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from app.investigation_summary import write_run_provenance
 from app.sales_data import load_exports, load_sales
 from config import constants
 
@@ -24,7 +27,7 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert 'href="styles.css"' not in html
     assert "<script defer src=" not in html
     assert "Business Intelligent Dashboard" in html
-    assert "SYNTHETIC PREVIEW" not in html
+    assert '<span class="pill neutral">SYNTHETIC</span>' in html
     assert 'id="performance-month"' in html
     assert 'id="performance-year"' in html
     assert 'id="performance-${name}"' in html
@@ -93,6 +96,35 @@ def test_generated_world_reaches_the_dashboard(sales_world, monkeypatch):
     assert '"current": 376' in html
     assert '"store_format": "retail park"' in html
     assert "const preview =" not in html
+
+
+
+def test_generated_dashboard_requires_a_run_bound_to_the_selected_world(sales_world, monkeypatch, tmp_path):
+    repo = Path(__file__).resolve().parents[2]
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    run = runs / "completed.jsonl"
+    copyfile(repo / "replay" / "s05-demo-seed-fixture.jsonl", run)
+    monkeypatch.setenv("BO_SALES_DB", str(sales_world))
+    monkeypatch.setenv("BO_RUNS_DIR", str(runs))
+    monkeypatch.delenv("BO_SALES_EXPORTS", raising=False)
+
+    def findings():
+        app = AppTest.from_file(str(repo / "app" / "main.py")).run()
+        assert not app.exception
+        html = app.get("iframe")[0].proto.srcdoc
+        payload, _ = json.JSONDecoder().raw_decode(html.split("const investigationData = ", 1)[1])
+        return payload
+
+    assert not findings()["stores"]
+    provenance = write_run_provenance(run, sales_world)
+    with pytest.raises(FileExistsError):
+        write_run_provenance(run, sales_world)
+    accepted = findings()["stores"]["S05"]
+    assert accepted["run_id"]
+    assert accepted["calls"]
+    assert all(verdict["call_ids"] for verdict in accepted["verdicts"])
+    assert provenance.is_file()
 
 
 def test_missing_comparison_week_is_reported(sales_world):

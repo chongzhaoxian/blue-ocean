@@ -51,7 +51,23 @@ The Calendar events panel beside the store map reads `generator/calendar/calenda
 
 Select a store to see its reviewed conclusion and saved agent summary. **Next action** pre-fills an editable email draft from a reviewed finding. Enter a recipient and open it in your email app to review and send. Reviewer decisions can be expanded for more detail. Without a run directory, Store 05 shows the labeled fixture replay as an example.
 
-To show real reviewed results, point `BO_RUNS_DIR` at the JSONL runs for the sales world you are viewing. Place a saved agent summary next to its log as `<run_id>.summary.txt` when available. The app uses the team's replay reader and summary validator, skips incomplete or invalid runs, and chooses the newest completed run per store. Selecting a store does not start an agent run.
+To show reviewed findings for a generated world, select that DuckDB in `BO_SALES_DB` and
+point `BO_RUNS_DIR` at its saved JSONL runs. From the owner-started run workflow, record
+the exact world used by a completed run once it has finished:
+
+```sh
+uv run python -m app.investigation_summary --run "/path/to/run.jsonl" --world "/path/to/world.duckdb"
+```
+
+This creates `<run_id>.provenance.json` beside the log with hashes for the run and its
+world. Run the command only for the DuckDB that was actually used for that investigation.
+The dashboard selects the newest completed run per store whose provenance matches the
+selected world and unchanged log. The CSV-only view shows sales and the separately
+labelled fixture example. A saved summary can be placed beside the log as
+`<run_id>.summary.txt`.
+
+Expand **Reviewer decisions** to open the exact tool calls behind the finding and
+the reviewer verdict. Selecting a store displays the saved result.
 
 With the environment already installed, you can restart the app on Windows without `uv` on your PATH.
 
