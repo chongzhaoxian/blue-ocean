@@ -165,7 +165,7 @@ def question_source(question: str, history: list[dict]) -> str:
 
 
 def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: dict | None) -> None:
-    st.subheader("Ask the AI analyst")
+    st.header("Ask the AI analyst")
     history = st.session_state.setdefault("weekly_single_chat", [])
     stores = sales["stores"] if sales else []
 

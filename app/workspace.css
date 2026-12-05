@@ -1,4 +1,7 @@
 [data-testid="stMainBlockContainer"] {
+  --workspace-accent: #153bb2;
+  --workspace-ink: #172838;
+  --workspace-heading-size: clamp(1.25rem, 2.5vw, 1.5rem);
   max-width: 1240px;
   padding-top: 3.5rem;
 }
@@ -45,4 +48,22 @@
 .st-key-weekly_follow_up { border-top: 1px solid #dce5f0; padding-top: .5rem; }
 @media (max-width: 490px) {
   .blue-ocean-masthead span { display: none; }
+}
+
+[data-testid="stMainBlockContainer"] h1 {
+  color: var(--workspace-accent);
+}
+[data-testid="stMainBlockContainer"] [role="tabpanel"] h2 {
+  color: var(--workspace-ink);
+  font-size: var(--workspace-heading-size);
+}
+[data-testid="stMainBlockContainer"] [role="tab"][aria-selected="true"] {
+  color: var(--workspace-accent);
+}
+[data-testid="stMainBlockContainer"] [role="tab"][aria-selected="true"] > .react-aria-SelectionIndicator {
+  background-color: var(--workspace-accent);
+}
+[data-testid="stMainBlockContainer"] [role="tab"]:focus-visible {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: -2px;
 }

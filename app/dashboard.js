@@ -297,13 +297,13 @@ function overviewFindings() {
 function nextActionEmail(store) {
   const run = store && investigations.stores[store.id];
   if (!run) {
-    return '<section aria-labelledby="next-action-title"><h2 class="section-heading" id="next-action-title">Next action</h2><div class="panel detail"><p>Select a store with a reviewed finding to draft an email.</p></div></section>';
+    return '<section aria-labelledby="next-action-title"><h2 class="section-heading" id="next-action-title">Next step</h2><div class="panel detail"><p>Select a store with a reviewed finding to draft an email.</p></div></section>';
   }
   const name = store.name || store.id;
   const key = `${store.id}/${run.run_id}`;
   const draft = emailDrafts.get(key) ?? {
     recipient: "",
-    subject: `${run.fixture ? "[Fixture example] " : ""}Next action for ${name}`,
+    subject: `${run.fixture ? "[Fixture example] " : ""}Next step for ${name}`,
     body: [
       "Hi,",
       "",
@@ -315,7 +315,7 @@ function nextActionEmail(store) {
       "Please reply with an update when you have reviewed the next step.",
     ].join("\n"),
   };
-  return `<section aria-labelledby="next-action-title"><h2 class="section-heading" id="next-action-title">Next action</h2>
+  return `<section aria-labelledby="next-action-title"><h2 class="section-heading" id="next-action-title">Next step</h2>
     <div class="panel detail">
       <form id="next-action-email" data-draft-key="${html(key)}">
         <label>Recipient <input type="email" name="recipient" value="${html(draft.recipient)}" placeholder="name@example.com" autocomplete="email" required></label>

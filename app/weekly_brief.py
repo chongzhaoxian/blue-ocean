@@ -89,7 +89,7 @@ def present_weekly_brief(sales: dict, monday: str, investigations: dict) -> dict
 
 
 def present_store_findings(investigations: dict) -> None:
-    st.subheader("Stores to focus on")
+    st.header("Stores to focus on")
     peer_scan = investigations.get("peer_scan") or {}
     if peer_scan.get("fixture"):
         st.caption("The labelled fixture findings are in the detailed overview.")
@@ -117,7 +117,7 @@ def present_store_findings(investigations: dict) -> None:
 def present_key_events() -> None:
     current_window = local_event_window(datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date())[1][1]
     snapshot = json.loads(Path(__file__).with_name("public_outlook_snapshot.json").read_text(encoding="utf-8"))
-    st.subheader("Key events and competitor news")
+    st.header("Key events and competitor news")
     if snapshot["reference_week"] != current_window.isoformat():
         st.caption("Ask the AI analyst for the latest Klang Valley events and retail news.")
         return

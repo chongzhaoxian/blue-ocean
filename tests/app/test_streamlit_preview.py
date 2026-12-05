@@ -22,7 +22,7 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert not app.radio and not app.expander
     assert [tab.label for tab in app.tabs] == ["Weekly overview", "Sales, map & stores"]
     overview, details = app.tabs
-    assert [heading.value for heading in overview.subheader] == [
+    assert [heading.value for heading in overview.header] == [
         "Stores to focus on", "Key events and competitor news", "Ask the AI analyst",
     ]
     assert not overview.get("column")
@@ -43,6 +43,7 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert 'id="review-language"' in html
     assert html.index("const preview =") < html.index("function storeOverview(")
     assert "Store findings" in html
+    assert 'id="next-action-title">Next step</h2>' in html
     assert "Approve test plan" not in html
     assert "Daily online sales and stockouts" not in html
     assert "In-store sales by category" not in html
