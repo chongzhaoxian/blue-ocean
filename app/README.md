@@ -43,6 +43,14 @@ $env:BO_SALES_DB = 'C:\path\to\world_1.duckdb'
 
 The app opens the selected database read-only. It reads `syn_sales` and `syn_stores`, plus the evidence tables when present. With no default DuckDB, it checks the default world directory for CSV exports and then opens the labeled replay fixture if the exports are unavailable. Generated observations appear as store evidence. Investigation findings require reviewed run logs.
 
+## Store location map
+
+The overview keeps the same regional frame as you filter stores. For matching
+synthetic store IDs and original coordinates, the map uses public mall
+reference points from OpenStreetMap. The display pins are separate from the
+store coordinates used for catchment and investigation calculations. Other
+rosters use their supplied pins.
+
 ## Calendar events
 
 The Calendar events panel beside the store map reads `generator/calendar/calendar_events.csv` in Streamlit and can be filtered by year. If that file is absent, the app uses the snapshot of the generator team's CSV from commit `b59dfc5`.

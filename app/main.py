@@ -7,6 +7,7 @@ import streamlit as st
 
 from app.calendar_events import dashboard_calendar
 from app.investigation_summary import file_sha256, load_investigations
+from app.map_references import with_map_references
 from app.sales_data import load_exports, load_sales
 from config.constants import DATA_DIR, SEEDS
 
@@ -23,7 +24,7 @@ def dashboard_html(
     if generated_sales is None:
         data_script = (APP_DIR.parent / "fixtures" / "ui-preview.js").read_text(encoding="utf-8")
     else:
-        payload = json.dumps(generated_sales).replace("<", "\\u003c")
+        payload = json.dumps(with_map_references(generated_sales)).replace("<", "\\u003c")
         data_script = f"const generatedSales = {payload};"
     dashboard = (APP_DIR / "dashboard.js").read_text(encoding="utf-8")
 
