@@ -19,6 +19,8 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     app = AppTest.from_file(str(repo / "app" / "main.py")).run()
 
     assert not app.exception
+    assert not app.radio and not app.tabs
+    assert len(app.chat_input) == 1
     frames = app.get("iframe")
     assert len(frames) == 1
     html = frames[0].proto.srcdoc

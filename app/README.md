@@ -82,15 +82,11 @@ With the environment already installed, you can restart the app on Windows witho
 .\.venv\Scripts\python.exe -m streamlit run app/main.py
 ```
 
-## Ask the analyst
+## Weekly overview and follow-up questions
 
-**Store evidence** answers from saved inspections bound to the selected
-DuckDB. **Search the web** sends the public question and public-chat history
-without the store data, and shows links from the web search response. Both
-modes request GPT-6.2 Sol in Fast mode. The app loads the configured OpenAI
-credential only when a question is submitted.
-
-The overview includes a weekly performance brief using logged sales totals
-and verified review evidence, plus a separate current Kuala Lumpur event and
-competitor outlook. The outlook uses the local calendar week, independently
-of the synthetic reporting week.
+The first screen shows the latest weekly sales, recorded store findings, and
+a dated public market snapshot. The follow-up box selects saved store
+evidence or public web sources based on the question. Public web requests
+carry only the public question and public chat history. Both chat paths use
+GPT-6.2 Sol with Fast processing requested. Historical weeks and detailed
+store, trend and map controls are in **Sales, map, and store details**.

@@ -3,17 +3,15 @@
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 import json
-import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from openai import OpenAIError
 import streamlit as st
 
 from agent_team.run_log import RunLogWriter, call_logged_tool
-from app.analyst_chat import CHAT_MODEL, CHAT_TIER, external_answer, make_client, review_facts, web_source_html
+from app.analyst_chat import public_url
 from config.constants import SEEDS
 
 
@@ -67,108 +65,66 @@ def local_event_window(today: date) -> list:
     ]
 
 
-def generate_performance_summary(client, sources: list) -> str:
-    evidence = "\n".join(fact["text"] for fact in sources)
-    response = client.responses.create(
-        model=CHAT_MODEL, service_tier=CHAT_TIER, reasoning={"effort": "low"}, store=False,
-        max_output_tokens=350,
-        instructions=(
-            "Write a short retail manager briefing using only the supplied verified facts. "
-            "Describe the direction of sales, then the most actionable next step and what remains inconclusive. "
-            "In-store performance and the peer scan measure different periods. The scan flags stores; only a completed independent review identifies a supported cause. Attribute causes to the review. "
-            "Use no digits except store names written as Store NN; exact figures are shown separately. "
-            "Return plain text in no more than three sentences."
-        ),
-        input=evidence,
-    )
-    answer = response.output_text.strip()
-    without_names = re.sub(r"\bStore [0-9]{2}\b", "", answer)
-    if (not answer or re.search(r"\d", without_names)
-            or set(re.findall(r"\bStore [0-9]{2}\b", answer)) - set(re.findall(r"\bStore [0-9]{2}\b", evidence))):
-        raise ValueError("No verified weekly summary was returned.")
-    return answer
-
-
-def present_weekly_brief(sales: dict, monday: str, investigations: dict) -> None:
+def present_weekly_brief(sales: dict, monday: str, investigations: dict) -> dict:
     state = st.session_state
     if "weekly_brief_logs" not in state:
         state.weekly_brief_logs = TemporaryDirectory(prefix="blue-ocean-weekly-evidence-")
     metric_key = (sales["source"], monday)
     snapshots = state.setdefault("weekly_brief_facts", {})
-    with st.expander("Weekly AI brief", expanded=True):
-        if metric_key not in snapshots:
-            snapshots[metric_key] = logged_weekly_sales(sales, monday, Path(state.weekly_brief_logs.name))
-        metric = snapshots[metric_key]
-        total = metric.details["sales_rm"]
-        change = metric.estimate
-        comparison = (f"{change:+.1%} vs. the same week last year" if change is not None else "Year-over-year comparison unavailable")
-        st.caption(f"SYNTHETIC · {metric.inputs['week']} · RM {total / 1_000_000:.2f}M in-store sales · {comparison}")
-        peer_rows = (investigations.get("peer_scan") or {}).get("details", {}).get("stores", [])
-        flagged = {row["store_id"] for row in peer_rows if row.get("flagged")}
-        review_stores = [row for row in sales["stores"] if row["id"] in flagged]
-        facts = review_facts(investigations, review_stores, "region")
-        facts["weekly_sales"] = {"text": f"Selected synthetic sales week {metric.inputs['week']}. "
-            f"Total in-store sales RM {total / 1_000_000:.2f}M. {comparison}. "
-            "The peer scan is a longer observation window and its flags do not change with the week selector.",
+    if metric_key not in snapshots:
+        snapshots[metric_key] = logged_weekly_sales(sales, monday, Path(state.weekly_brief_logs.name))
+    metric = snapshots[metric_key]
+    total = metric.details["sales_rm"]
+    change = metric.estimate
+    comparison = (f"{change:+.1%} vs. the same week last year" if change is not None else "Year-over-year comparison unavailable")
+    week_label = metric.inputs["week"]
+    with st.container(key="weekly_snapshot"):
+        st.html(
+            f'<div class="weekly-strip"><div><span>{escape(week_label)} in-store sales</span>'
+            f'<strong>RM {total / 1_000_000:.2f}M</strong></div>'
+            f'<p>{escape(comparison)}</p></div>'
+        )
+    return {"text": f"Selected synthetic sales week {week_label}. In-store sales RM {total / 1_000_000:.2f}M. {comparison}.",
             "call_ids": [metric.call_id]}
-        summaries = state.setdefault("weekly_ai_summaries", {})
-        if st.button("Generate performance summary"):
-            try:
-                with st.spinner("Summarising performance and priorities…"):
-                    sources = [facts["weekly_sales"]] + [
-                        fact for fact in facts.values()
-                        if ": Likely cause:" in fact["text"] or ": Cause inconclusive." in fact["text"]
-                    ]
-                    summaries[metric_key] = (generate_performance_summary(make_client(), sources), sources)
-            except (OSError, ValueError, OpenAIError):
-                st.error("A sourced summary was unavailable. Try again.")
-        if metric_key in summaries:
-            answer, sources = summaries[metric_key]
-            st.html(f'<p style="white-space:pre-wrap">{escape(answer)}</p>')
-            with st.expander("Summary evidence"):
-                for fact in sources:
-                    st.html(f"<p>{escape(fact['text'])}</p>")
-                    if fact["call_ids"]:
-                        st.caption(f"Logged calls · {', '.join(fact['call_ids'])}")
 
-        else:
-            for store_id, review in sorted(investigations["stores"].items()):
-                if not review["fixture"]:
-                    store_label = f"Store {store_id.removeprefix('S')}"
-                    line = f"{store_label} · {review['title']}. {review['next_step']}"
-                    st.html(f'<p style="margin:0;overflow-wrap:anywhere">{escape(line)}</p>')
 
-    today = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()
-    windows = local_event_window(today)
-    current_window = windows[1][1]
-    with st.expander("Key events and competitor news"):
-        st.caption("Klang Valley · last week through next week · public market context")
-        outlook = state.setdefault("regional_web_brief", {})
-        if st.button("Find local events and competitor news"):
-            period_text = "; ".join(f"{label} {start.isoformat()} to {end.isoformat()}" for label, start, end in windows)
-            question = (
-                f"Klang Valley public brief as of {today.isoformat()}. Use these exact Monday–Sunday windows: "
-                f"{period_text}. Put one major event in each window under Last week, This week and Next week. "
-                "Prioritise significant concerts, sporting events, conventions and festivals that could change footfall; "
-                "public holidays alone do not count. Verify each event date and venue against the organiser or venue. "
-                "Add a separate brief Competitor news section for major public retail openings or promotions in the area, "
-                "dated or clearly marked as upcoming. Describe real retailer moves without naming retailers. "
-                "Skip anything you cannot verify and say when a section has no confirmed item. "
-                "Clearly separate potential implications for local footfall from the synthetic store data. "
-                "Use a separate short line for each window and cite every item."
+def present_store_findings(investigations: dict) -> None:
+    st.subheader("Stores to focus on")
+    peer_scan = investigations.get("peer_scan") or {}
+    if peer_scan.get("fixture"):
+        st.caption("The labelled fixture findings are in the detailed overview.")
+        return
+    flagged = [row["store_id"] for row in (peer_scan.get("details") or {}).get("stores", [])
+               if row.get("flagged")]
+    if not flagged:
+        text = "No stores were flagged in the recorded peer scan." if peer_scan else "No matching peer scan is available."
+        st.caption(text)
+        return
+    items = []
+    for store_id in flagged:
+        review = investigations["stores"].get(store_id)
+        name = f"Store {store_id.removeprefix('S')}"
+        finding = review["title"].removeprefix("Likely cause: ").capitalize() if review else "Awaiting review"
+        action = review["next_step"] if review else "Investigate the sales gap before deciding on a change."
+        items.append(
+            f'<li><strong>{escape(name)}</strong><span>{escape(finding)}</span><p>{escape(action)}</p></li>'
+        )
+    st.html(f'<ul class="finding-list">{"".join(items)}</ul>')
+
+
+def present_key_events() -> None:
+    current_window = local_event_window(datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date())[1][1]
+    snapshot = json.loads(Path(__file__).with_name("public_outlook_snapshot.json").read_text(encoding="utf-8"))
+    st.subheader("Key events and competitor news")
+    if snapshot["reference_week"] != current_window.isoformat():
+        st.caption("Ask the analyst for the latest Klang Valley events and retail news.")
+        return
+    items = []
+    for item in snapshot["items"]:
+        if public_url(item["source"]):
+            items.append(
+                f'<li><strong>{escape(item["section"])}</strong><p>{escape(item["text"])} '
+                f'<a href="{escape(item["source"], quote=True)}" target="_blank" rel="noopener noreferrer">Source</a></p></li>'
             )
-            try:
-                with st.spinner("Checking organisers, venues, and retail announcements…"):
-                    outlook[current_window] = external_answer(make_client(), question, [])
-            except (OSError, ValueError, OpenAIError):
-                st.error("A sourced local brief was unavailable. Try again.")
-        if current_window in outlook:
-            answer, sources = outlook[current_window]
-            st.html(f'<p style="white-space:pre-wrap">{web_source_html(answer, sources)}</p>')
-        else:
-            snapshot_path = Path(__file__).with_name("public_outlook_snapshot.json")
-            snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
-            if snapshot["reference_week"] == current_window.isoformat():
-                st.caption(f"Source-checked snapshot · {snapshot['checked_on']}")
-                for item in snapshot["items"]:
-                    st.markdown(f"**{item['section']}** · {item['text']} [Source]({item['source']})")
+    st.html(f'<ul class="market-list">{"".join(items)}</ul>')
+    st.caption(f"Public sources checked {snapshot['checked_on']} · Kuala Lumpur time")

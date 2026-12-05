@@ -94,24 +94,34 @@ if __name__ == "__main__":
             '<header class="blue-ocean-masthead"><strong>Blue Ocean</strong>'
             '<span>Regional retail intelligence</span><small>SYNTHETIC</small></header>'
         )
-        overview, analyst = st.tabs(("Weekly overview", "Ask the analyst"),
-                                    key="blue_ocean_workspace", on_change="rerun")
-        if analyst.open:
-            from app.analyst_chat import present_analyst_chat
+        from app.analyst_chat import present_analyst_chat
+        from app.weekly_brief import iso_week, present_key_events, present_store_findings, present_weekly_brief
 
-            with analyst:
-                present_analyst_chat(sales, dashboard_investigations(world_sha256))
-        else:
-            with overview:
-                week = None
-                if sales is not None and sales.get("periods"):
-                    from app.weekly_brief import iso_week, present_weekly_brief
+        investigations = dashboard_investigations(world_sha256)
+        st.title("Weekly overview")
+        weeks = (sorted({day for period in sales["periods"] for day in period["recent"]}, reverse=True)
+                 if sales is not None and sales.get("periods") else [])
+        week = st.session_state.get("reporting_week")
+        if week not in weeks:
+            week = weeks[0] if weeks else None
+            if week:
+                st.session_state["reporting_week"] = week
+        weekly_fact = present_weekly_brief(sales, week, investigations) if week else None
 
-                    weeks = sorted({day for period in sales["periods"] for day in period["recent"]}, reverse=True)
-                    week = st.selectbox("Reporting week", weeks,
-                                        format_func=lambda value: iso_week(date.fromisoformat(value)))
-                    present_weekly_brief(sales, week, dashboard_investigations(world_sha256))
-                st.iframe(
-                    dashboard_html(sales, world_sha256=world_sha256, sales_week=week, embedded=True),
-                    height="content", alt="Blue Ocean store performance dashboard",
-                )
+        focus, events = st.columns([1, 1], gap="large")
+        with focus:
+            present_store_findings(investigations)
+        with events:
+            present_key_events()
+
+        with st.container(key="weekly_follow_up"):
+            present_analyst_chat(sales, investigations, weekly_fact)
+
+        with st.expander("Sales, map, and store details"):
+            if week:
+                st.selectbox("Reporting week", weeks, key="reporting_week",
+                             format_func=lambda value: iso_week(date.fromisoformat(value)))
+            st.iframe(
+                dashboard_html(sales, world_sha256=world_sha256, sales_week=week, embedded=True),
+                height="content", alt="Blue Ocean store performance dashboard",
+            )

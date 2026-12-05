@@ -43,3 +43,16 @@ def test_review_chat_does_not_attach_web_tools_or_invent_figures():
     client.responses.parse.return_value.output_parsed.answer = "The store fell 99%."
     with pytest.raises(ValueError):
         review_answer(client, "Why?", facts, [])
+
+
+def test_one_box_routes_public_questions_and_preserves_store_evidence():
+    from app.analyst_chat import question_source
+
+    assert question_source("What are the upcoming Klang Valley events?", []) == "web"
+    assert question_source("Any competitor news?", []) == "web"
+    assert question_source("Why did the review reject competition for Store 01?", []) == "review"
+    history = [{"role": "assistant", "source": "web", "text": "A concert is scheduled."}]
+    assert question_source("What about next week?", history) == "web"
+    assert question_source("Could that explain our sales gap?", history) == "review"
+    assert question_source("Search the web for Store 08's sales decline", history) == "review"
+    assert question_source("Look up S08's sales in public sources", []) == "review"

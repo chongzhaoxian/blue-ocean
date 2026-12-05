@@ -151,49 +151,64 @@ def web_source_html(answer: str, sources: list) -> str:
     return "".join(fragments)
 
 
-def present_analyst_chat(sales: dict | None, investigations: dict) -> None:
-    st.header("Ask the analyst")
-    st.caption("Ask about saved store reviews or look up public information.")
-    mode = st.radio("Evidence source", ("Store evidence", "Search the web"), horizontal=True)
-    public = mode == "Search the web"
+def question_source(question: str, history: list[dict]) -> str:
+    """Keep explicitly internal store questions out of the public search request."""
+    question = question.casefold()
+    if re.search(r"\b(?:store[\s-]*\d+|s[0-9]{2}|our (?:sales|stores?|data)|peer gap|synthetic|reviewer|verdict|flagged|stockouts?)\b", question):
+        return "review"
+    if re.search(r"\b(?:web|online search|public sources?|klang valley|local events?|major events?|events?|concerts?|festivals?|exhibitions?|competitor news|competitor openings?|mall openings?)\b", question):
+        return "web"
+    if re.search(r"\b(?:next week|last week|this week|where|when)\b", question) and history:
+        return history[-1]["source"]
+    return "review"
+
+
+def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: dict | None) -> None:
+    st.subheader("Ask the analyst")
+    history = st.session_state.setdefault("weekly_single_chat", [])
     stores = sales["stores"] if sales else []
-    options = {"region": "All stores"} | {store["id"]: store["name"] for store in stores}
-    scope = "region" if public else st.selectbox("Focus", options, format_func=options.__getitem__)
-    histories = st.session_state.setdefault("weekly_analyst_chat", {})
-    history = histories.setdefault((mode, scope), [])
 
     def show_message(message):
         with st.chat_message(message["role"]):
-            answer = (web_source_html(message["text"], message["sources"])
-                      if public and message.get("sources") else escape(message["text"]))
+            sources = message.get("sources", [])
+            public = message["source"] == "web"
+            answer = web_source_html(message["text"], sources) if public and sources else escape(message["text"])
             st.html(f'<p style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere">{answer}</p>')
-            if not public and message.get("sources"):
+            if message["role"] == "assistant" and public:
+                st.caption("Public sources")
+            if not public and sources:
                 with st.expander("Logged evidence"):
-                    for fact in message["sources"]:
+                    for fact in sources:
                         st.html(f"<p>{escape(fact['text'])}</p>")
                         if fact["call_ids"]:
                             st.caption(f"Logged calls · {', '.join(fact['call_ids'])}")
 
     for message in history:
         show_message(message)
-    if question := st.chat_input("Ask a question", max_chars=1200):
-        previous = [{"role": message["role"], "text": message["text"]} for message in history]
-        history.append({"role": "user", "text": question})
+    if question := st.chat_input("Ask about a store, the week’s results, or local events", max_chars=1200):
+        source = question_source(question, history)
+        previous = [{"role": message["role"], "text": message["text"]}
+                    for message in history if message["source"] == source]
+        history.append({"role": "user", "text": question, "source": source})
         show_message(history[-1])
         try:
-            if not public:
+            if source == "review":
+                mentioned = set(re.findall(r"\b(?:store[\s-]*|s)(\d{1,2})\b", question, re.I))
+                scope = f"S{int(next(iter(mentioned))):02d}" if len(mentioned) == 1 else "region"
                 facts = review_facts(investigations, stores, scope)
+                if weekly_fact and scope == "region":
+                    facts["weekly_sales"] = weekly_fact
                 if not facts:
-                    st.info("There is no matching saved review evidence for this selection.")
+                    st.info("There is no matching saved review evidence for that question.")
                     return
-            with st.spinner("Searching public sources…" if public else "Checking saved evidence…"):
+            with st.spinner("Checking sources…"):
                 client = make_client()
-                if public:
+                if source == "web":
                     answer, sources = external_answer(client, question, previous)
                 else:
                     answer, sources = review_answer(client, question, facts, previous)
         except (OpenAIError, OSError, ValueError):
             st.error("The analyst could not return a sourced answer. Try again.")
             return
-        history.append({"role": "assistant", "text": answer, "sources": sources})
+        history.append({"role": "assistant", "text": answer, "sources": sources, "source": source})
         show_message(history[-1])
