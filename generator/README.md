@@ -8,9 +8,28 @@ The WGS84 coordinates are approximate neighbourhood pins for fictional storefron
 
 Stores S01–S20 are the mall candidates for the documented demo. The generator's mall-point and planted-scenario placement rules apply when building a world. Stores S21–S30 cover retail parks and standalone sites for the full network.
 
+## Daily in-store sales
+
+Generate the seed 1 full-network exports through 1 November 2026 in the local data folder using the command below. Use `syn_sales_daily.csv` for A–F reporting and `syn_sales_daily_detail.csv` for audience, subcategory and collection analysis. Choose one grain per analysis to avoid counting the same sales twice.
+
+The **SYNTHETIC** full-network sales export uses all 30 stores from the master. It has one row per store, open date and category, with `units` and `value_rm`. Join on `store_id`. Categories A–F map to womenswear, menswear, sportswear and kidswear in the [sales plan](in_store_sales_plan.json). The plan holds synthetic price, assortment and demand assumptions. The builder uses each store's opening date, size and format with the published holiday and school-break inputs and the month-end payday assumption.
+
+The assumed full-year in-store targets for 2024, 2025 and 2026 are RM56 million, RM62 million and RM68 million. With indicative online shares of 15%, 17% and 19%, the corresponding full-company revenue is about RM65.9 million, RM74.7 million and RM84.0 million. The 2026 export ends on 1 November and therefore contains only year-to-date sales. Annual targets govern the simulated full years, with the export limited to the selected weeks.
+
+Generate the clean full-network exports from the repository root. No sales are recorded before opening. Omit `--detail-output` to generate only the A–F file.
+
+```sh
+python3 -m generator.build_in_store_sales \
+  --first-week 2024-W01 --as-of-week 2026-W44 --seed 1 \
+  --output "$HOME/blue-ocean-data/worlds/syn_sales_daily.csv" \
+  --detail-output "$HOME/blue-ocean-data/worlds/syn_sales_daily_detail.csv"
+```
+
+Use the [assortment catalog](in_store_assortment.csv) to split daily A–F sales into marketed audience, subcategory and collection. The detailed export contains one row per sold combination of store, date, category, audience, subcategory and collection. Zero-activity rows are available in the A–F export. `Raya` is stocked during the seasonal window in the sales plan, based on the published first day of Hari Raya Aidilfitri. The audience describes the product range. Units and RM sales sum back exactly to the A–F export by store, date and category.
+
 ## Calendar and holidays
 
-The [calendar source dates](calendar/calendar_events.csv) and [builder](calendar/build_calendar.py) follow the [data dictionary](../docs/data-dictionary.md#daily-source-tables) and the [Role A brief](../docs/briefs/A-data.md#a1-load-public-data-1100). The daily exports cover 1 Jan 2024 through 1 Nov 2026 in Malaysia local time. The weekly exports cover ISO weeks 2024-W01 through 2026-W44. Join daily data on `date` and weekly data on `week_start`. `holidays` and `holiday_dates` are JSON arrays. Load `mega_sale` as text so `10.10` and `11.11` keep their original labels.
+The [calendar source dates](calendar/calendar_events.csv) and [builder](calendar/build_calendar.py) follow the [data dictionary](../docs/data-dictionary.md) and the [Role A brief](../docs/briefs/A-data.md#a1-load-public-data-1100). The daily exports cover 1 Jan 2024 through 1 Nov 2026 in Malaysia local time. The weekly exports cover ISO weeks 2024-W01 through 2026-W44. Join daily data on `date` and weekly data on `week_start`. `holidays` and `holiday_dates` are JSON arrays. Load `mega_sale` as text so `10.10` and `11.11` keep their original labels.
 
 - `pub_calendar_daily.csv` and `pub_calendar.csv` use published federal holiday dates applicable across the Klang Valley and Ministry of Education Group B term breaks. The public calendar uses the festival dates themselves and includes the gazetted one-off holidays listed in the source CSV. State-only holidays, substitute days and school-specific closures are outside this shared calendar. The `school_holiday` flag represents scheduled term breaks.
 - `asm_calendar_daily.csv` and `asm_calendar.csv` contain assumptions. Payday is the last calendar day of each month, including weekends. The recurring online mega-sale schedule comes from [`mega_sale_dates.csv`](calendar/mega_sale_dates.csv). Each row supplies a month, day and exact text label for every year in the export.
