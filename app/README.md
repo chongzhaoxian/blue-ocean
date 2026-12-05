@@ -29,8 +29,9 @@ The app expects these paths relative to that directory:
 | `stock/syn_stock.csv` | Out-of-stock days by category |
 | `reviews/syn_reviews.csv` | Five highest- and lowest-rated reviews across the selected stores, dates, and language |
 | `calendar_events.csv` | Optional calendar override for the same export |
+| `asm_calendar_daily.csv` | Payday and mega-sale assumptions alongside calendar events |
 
-The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Date range** sliders select reporting weeks and compare them with the same weeks last year. Use the store multi-select, map markers, format, and area to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year flag. Open store details from the table to see the latest reporting period’s generated evidence.
+The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Month** and **Year** filters select reporting weeks by their ending dates and compare them with the matching weeks last year. Use the multi-select filters for stores, formats, and areas to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year flag. Open store details from the table to see the latest reporting period’s generated evidence.
 
 ### DuckDB worlds
 
@@ -45,6 +46,12 @@ The app opens the selected database read-only. It reads `syn_sales` and `syn_sto
 ## Calendar events
 
 The Calendar events panel beside the store map reads `generator/calendar/calendar_events.csv` in Streamlit and can be filtered by year. If that file is absent, the app uses the snapshot of the generator team's CSV from commit `b59dfc5`.
+
+## Reviewed Store findings
+
+Select a store to see its reviewed conclusion and saved agent summary. **Next action** pre-fills an editable email draft from a reviewed finding. Enter a recipient and open it in your email app to review and send. Reviewer decisions can be expanded for more detail. Without a run directory, Store 05 shows the labeled fixture replay as an example.
+
+To show real reviewed results, point `BO_RUNS_DIR` at the JSONL runs for the sales world you are viewing. Place a saved agent summary next to its log as `<run_id>.summary.txt` when available. The app uses the team's replay reader and summary validator, skips incomplete or invalid runs, and chooses the newest completed run per store. Selecting a store does not start an agent run.
 
 With the environment already installed, you can restart the app on Windows without `uv` on your PATH.
 

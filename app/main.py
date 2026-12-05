@@ -6,6 +6,7 @@ import duckdb
 import streamlit as st
 
 from app.calendar_events import dashboard_calendar
+from app.investigation_summary import load_investigations
 from app.sales_data import load_exports, load_sales
 from config.constants import DATA_DIR, SEEDS
 
@@ -28,8 +29,19 @@ def dashboard_html(generated_sales: dict | None = None, calendar_file: Path | No
     for source in ("../fixtures/ui-preview.js", "dashboard.js"):
         template = template.replace(f'<script defer src="{source}"></script>', "")
     calendar = json.dumps(dashboard_calendar(calendar_file)).replace("<", "\\u003c")
+    runs = os.environ.get("BO_RUNS_DIR")
+    if runs:
+        directory = Path(runs).expanduser()
+        investigations = load_investigations(directory.glob("*.jsonl")) if directory.is_dir() else {
+            "stores": {}, "errors": [{"file": "", "reason": "The configured run directory was not found."}],
+        }
+    else:
+        sample = APP_DIR.parent / "replay" / "s05-demo-seed-fixture.jsonl"
+        investigations = load_investigations([sample], fixture=True)
+    reviewed = json.dumps(investigations).replace("<", "\\u003c")
     scripts = (
-        f"<script>\n{data_script}\nconst calendarData = {calendar};\n</script>\n"
+        f"<script>\n{data_script}\nconst calendarData = {calendar};\n"
+        f"const investigationData = {reviewed};\n</script>\n"
         f"<script>\n{dashboard}\n</script>"
     )
     return template.replace("</body>", f"{scripts}\n</body>")

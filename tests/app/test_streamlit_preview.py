@@ -25,14 +25,15 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert "<script defer src=" not in html
     assert "Business Intelligent Dashboard" in html
     assert "SYNTHETIC PREVIEW" not in html
-    assert 'id="performance-start" type="range"' in html
-    assert 'id="performance-end" type="range"' in html
-    assert 'id="performance-store"' in html
-    assert 'id="performance-format"' in html and 'id="performance-area"' in html
+    assert 'id="performance-month"' in html
+    assert 'id="performance-year"' in html
+    assert 'id="performance-${name}"' in html
     assert 'id="review-language"' in html
     assert html.index("const preview =") < html.index("function storeOverview(")
     assert "Store findings" in html
     assert "Approve test plan" not in html
+    assert "Daily online sales and stockouts" not in html
+    assert "In-store sales by category" not in html
 
 
 @pytest.fixture
@@ -115,14 +116,15 @@ def test_new_store_has_no_comparable_sales(sales_world):
 def test_generator_csvs_and_evidence_reach_streamlit(tmp_path, monkeypatch):
     files = {
         "syn_stores.csv": (
-            "store_id,area_type,lat,lon,name,opened\n"
-            "S01,city centre,3.14,101.69,Store 01,2023-01-14\n"
+            "store_id,area_type,lat,lon,name,opened,area_name\n"
+            "S01,city centre,3.14,101.69,Store 01,2023-01-14,KLCC\n"
         ),
         "online/syn_delivery_cells.csv": "cell_id,lat,lon\nnear,3.14,101.69\nfar,4.14,102.69\n",
         "online/syn_online.csv": "cell_id,week_start,orders,value_rm\nnear,2026-10-26,12,120\nfar,2026-10-26,99,990\n",
         "stock/syn_stock.csv": "store_id,week_start,category,out_of_stock_days\nS01,2026-10-26,A,2\n",
         "competitors/syn_competitors.csv": "competitor_id,name,lat,lon,opening_date,category\nC01,Rival A,3.15,101.69,2026-07-11,Fashion\n",
         "reviews/syn_reviews.csv": "review_id,store_id,review_date,rating,language,text\nR01,S01,2026-10-25,2,en,Size unavailable\n",
+        "asm_calendar_daily.csv": "date,payday,mega_sale\n2026-10-31,true,\n2026-10-10,false,10.10\n",
     }
     for relative, content in files.items():
         path = tmp_path / relative
@@ -136,6 +138,7 @@ def test_generator_csvs_and_evidence_reach_streamlit(tmp_path, monkeypatch):
     )
     store = load_exports(tmp_path)["stores"][0]
     assert store["current"] == 400
+    assert store["area_name"] == "KLCC"
     assert store["online"]["current_value"] == 120
     assert [cell["id"] for cell in store["online"]["cells"]] == ["near"]
     assert store["stockouts"] == [{"category": "A", "current": 2.0, "prior": 0.0}]
@@ -147,7 +150,10 @@ def test_generator_csvs_and_evidence_reach_streamlit(tmp_path, monkeypatch):
     repo = Path(__file__).resolve().parents[2]
     app = AppTest.from_file(str(repo / "app" / "main.py")).run()
     assert not app.exception
-    assert 'Size unavailable' in app.get("iframe")[0].proto.srcdoc
+    html = app.get("iframe")[0].proto.srcdoc
+    assert "Size unavailable" in html
+    assert "Payday (assumed)" in html
+    assert "Mega-sale 10.10 (assumed)" in html
 
 
 def test_map_can_use_store_master_when_the_world_omits_format(sales_world, tmp_path):

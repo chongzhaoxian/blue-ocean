@@ -1,13 +1,15 @@
 const page = document.querySelector("#page");
 const dialog = document.querySelector("#trace");
 const navigation = [...document.querySelectorAll("[data-page]")];
-const state = { page: "scan", store: "S05", scope: new Set(), filter: "all", area: "", format: "",
-  query: "", storeMenu: false, reviewLanguage: "" };
+const state = { page: "scan", store: "S05", scope: new Set(), filter: "all", area: new Set(), format: new Set(),
+  query: "", openFilter: "", reviewLanguage: "" };
 const generated = typeof generatedSales !== "undefined" ? generatedSales : null;
 const threshold = generated?.threshold ?? 5;
 const source = generated?.source ?? preview.scanSource;
 const asOf = generated?.asOf ?? preview.asOf;
 const calendar = typeof calendarData !== "undefined" ? calendarData : { events: [] };
+const investigations = typeof investigationData !== "undefined" ? investigationData : { stores: {}, errors: [] };
+const emailDrafts = new Map();
 const calendarEvents = calendar.events ?? [];
 const eventYears = [...new Set(calendarEvents.flatMap(({ start_date, end_date }) => {
   const first = Number(start_date.slice(0, 4));
@@ -64,6 +66,7 @@ const formatLabel = (format) => formatIcons.get(format)?.label ?? (format === "u
 const storeFormats = [...new Set(baseSales.map(storeFormat))].sort();
 if (!baseSales.some(({ id }) => id === state.store)) state.store = baseSales[0].id;
 let mapResize;
+let trendResize;
 const addDays = (day, days) => new Date(Date.parse(day) + days * 86400000).toISOString().slice(0, 10);
 const [reportYear, reportWeek] = asOf.split("-W").map(Number);
 const january4 = `${reportYear}-01-04`;
@@ -75,17 +78,23 @@ const datePeriods = generated?.periods?.length ? generated.periods : [{ ending: 
 const availableWeeks = [...new Set(datePeriods.flatMap(({ recent }) => recent))].sort();
 const priorByWeek = new Map(datePeriods.flatMap(({ recent, prior }) =>
   recent.map((day, index) => [day, prior?.[index] ?? null])));
-let rangeStart = availableWeeks.indexOf(weeklyDates[0]);
-let rangeEnd = availableWeeks.indexOf(reportMonday);
-if (rangeStart < 0) rangeStart = Math.max(0, availableWeeks.length - weeklyDates.length);
-if (rangeEnd < 0) rangeEnd = availableWeeks.length - 1;
+const reportingMonths = [...new Set(availableWeeks.map((day) => addDays(day, 6).slice(0, 7)))];
+const monthEnd = (month) => {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+};
+let selectedMonth = reportingMonths.filter((month) => monthEnd(month) <= defaultEnding).at(-1) ??
+  reportingMonths.at(-1);
+const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
 function selectedPeriod() {
-  const recent = availableWeeks.slice(rangeStart, rangeEnd + 1);
-  return { ending: addDays(recent[recent.length - 1], 6), recent, prior: recent.map((day) => priorByWeek.get(day)) };
+  const recent = availableWeeks.filter((day) => addDays(day, 6).startsWith(selectedMonth));
+  const end = monthEnd(selectedMonth);
+  return { start: `${selectedMonth}-01`, ending: end < defaultEnding ? end : defaultEnding, recent,
+    prior: recent.map((day) => priorByWeek.get(day)) };
 }
 let period = selectedPeriod();
 let sales = baseSales;
-const defaultPeriod = () => period.ending === defaultEnding && period.recent[0] === weeklyDates[0];
+const defaultPeriod = () => period.recent.length === weeklyDates.length && period.recent[0] === weeklyDates[0];
 
 function fixtureWeekSales(store) {
   let current = store.current;
@@ -125,7 +134,7 @@ function salesForPeriod() {
 }
 
 function matchesStoreFilters(store) {
-  return (!state.area || store.area === state.area) && (!state.format || storeFormat(store) === state.format);
+  return (!state.area.size || state.area.has(store.area)) && (!state.format.size || state.format.has(storeFormat(store)));
 }
 
 function scopedSales() {
@@ -165,6 +174,7 @@ const status = (flag) => flag ? '<span class="pill amber">● Flagged</span>'
   : `<span class="pill neutral">${flag === null ? "YoY unavailable" : "No flag"}</span>`;
 const heading = (title, description, extra = "") => `<div class="heading"><div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;
 const weekEnding = (index) => openingDate(addDays(period.recent[index], 6));
+const weekOfMonth = (index) => `Week ${Math.ceil(Number(addDays(period.recent[index], 6).slice(-2)) / 7)}`;
 const historicalEvidence = () => generated && !defaultPeriod();
 
 function storeLocations() {
@@ -177,7 +187,7 @@ function storeLocations() {
   const north = Math.max(...located.map(({ lat }) => lat));
   const position = (value, min, max) => max === min ? 50 : 12 + (value - min) / (max - min) * 76;
   const displayedFormats = new Map();
-  const markers = located.map(({ id, name, size_band, store_format, opened, lat, lon, flagged, change }) => {
+  const markers = located.map(({ id, name, size_band, store_format, opened, area_name, lat, lon, flagged, change }) => {
     const format = formatIcons.get(store_format?.trim().toLowerCase()) ??
       { shape: "unknown", label: store_format || "Format unavailable" };
     displayedFormats.set(format.shape, format.shape === "unknown" ? "Other or unavailable" : format.label);
@@ -185,7 +195,7 @@ function storeLocations() {
     const yoy = percent(change);
     const openedLabel = openingDate(opened);
     const flagLabel = flagged === null ? "YoY unavailable" : flagged ? "Flagged" : "No flag";
-    const label = `${name || id}, size band ${size}, ${format.label}, opened ${openedLabel}, YoY change ${yoy}, ${flagLabel}`;
+    const label = `${name || id}${area_name ? `, ${area_name}` : ""}, size band ${size}, ${format.label}, opened ${openedLabel}, YoY change ${yoy}, ${flagLabel}`;
     const x = position(lon, west, east);
     const y = 100 - position(lat, south, north);
     const alignment = x < 30 ? " tooltip-start" : x > 70 ? " tooltip-end" : "";
@@ -194,6 +204,7 @@ function storeLocations() {
       data-lat="${lat}" data-lon="${lon}" style="--x:${x}%;--y:${y}%">
       <span class="map-icon icon-${format.shape}" aria-hidden="true"></span>
       <span class="store-map-label" aria-hidden="true"><strong>${html(name || id)}</strong>
+        ${area_name ? `<span>${html(area_name)}</span>` : ""}
         <span>Size band ${html(size)} · ${html(format.label)}</span>
         <span>Opened ${openedLabel}</span>
         <span>YoY change <b>${yoy}</b></span></span></button>`;
@@ -277,21 +288,75 @@ function mountStoreMap() {
 function overviewFindings() {
   const scope = scopedSales();
   const store = scope.length === 1 ? scope[0] : null;
-  return `<section class="overview-findings" aria-labelledby="overview-findings-title">
+  return `<div class="findings-action-layout"><section aria-labelledby="overview-findings-title">
       <h2 class="section-heading" id="overview-findings-title">Store findings</h2>
       ${!store ? '<section class="panel detail"><p>Select one store to see its findings.</p></section>' :
-        historicalEvidence() ? '<section class="panel detail"><p>Findings and evidence are available for the latest reporting period.</p></section>' :
-        generated ? `<section class="panel detail"><p>Findings require a reviewed run log for this world.</p>
-        <button class="button" data-store="${html(store.id)}">View store evidence</button></section>` :
-        `<p class="findings-source">Synthetic replay fixture</p><div class="findings-cards">${findings()}</div>`}
-      ${customerReviews(scope)}
-    </section>`;
+        reviewedFindings(store, true)}
+    </section>${nextActionEmail(store)}</div>`;
+}
+
+function nextActionEmail(store) {
+  const run = store && investigations.stores[store.id];
+  if (!run) {
+    return '<section aria-labelledby="next-action-title"><h2 class="section-heading" id="next-action-title">Next action</h2><div class="panel detail"><p>Select a store with a reviewed finding to draft an email.</p></div></section>';
+  }
+  const name = store.name || store.id;
+  const key = `${store.id}/${run.run_id}`;
+  const draft = emailDrafts.get(key) ?? {
+    recipient: "",
+    subject: `${run.fixture ? "[Fixture example] " : ""}Next action for ${name}`,
+    body: [
+      "Hi,",
+      "",
+      ...(run.fixture ? ["This is a fixture example, separate from the current sales data.", ""] : []),
+      `The reviewed finding for ${name} is: ${run.title}.`,
+      run.summary,
+      "",
+      `Please ${run.next_step.charAt(0).toLowerCase() + run.next_step.slice(1)}`,
+      "Please reply with an update when you have reviewed the next step.",
+    ].join("\n"),
+  };
+  return `<section aria-labelledby="next-action-title"><h2 class="section-heading" id="next-action-title">Next action</h2>
+    <div class="panel detail">
+      <form id="next-action-email" data-draft-key="${html(key)}">
+        <label>Recipient <input type="email" name="recipient" value="${html(draft.recipient)}" placeholder="name@example.com" autocomplete="email" required></label>
+        <label>Subject <input name="subject" value="${html(draft.subject)}" required></label>
+        <label>Message <textarea name="body" rows="7" required>${html(draft.body)}</textarea></label>
+        <button class="button primary" type="submit">Open email draft</button>
+      </form>
+    </div></section>`;
+}
+
+function reviewedFindings(store, linkToEvidence = false) {
+  const run = investigations.stores[store.id];
+  const evidence = linkToEvidence
+    ? `<button class="button" data-store="${html(store.id)}">View store evidence</button>` : "";
+  if (!run) {
+    if (!generated && typeof investigationData === "undefined") {
+      return `<details class="panel detail"><summary>Preview example</summary>${findings()}</details>${evidence}`;
+    }
+    return `<section class="panel detail"><h3>No reviewed finding yet</h3>
+      <p>Open the store evidence to see its sales, stockouts, competition and reviews.</p>
+      ${investigations.errors.length ? "<p>Some run logs could not be validated.</p>" : ""}${evidence}</section>`;
+  }
+  const verdicts = run.verdicts.map(({ cause, result, reason, rule }) =>
+    `<li><strong>${html(cause)} · ${html(result)}</strong><p>${html(reason)}</p><small>${html(rule)}</small></li>`).join("");
+  return `<section class="panel detail reviewed-finding">
+    <div class="detail-header"><h3>${html(run.title)}</h3>
+      <span class="pill neutral">${run.fixture ? "Fixture replay" : "Reviewed investigation"}</span></div>
+    <p>${html(run.summary)}</p>
+    ${linkToEvidence ? "" : `<div class="finding-next"><strong>What to do next</strong><p>${html(run.next_step)}</p></div>`}
+    <p class="finding-meta">${run.fixture ? "Separate from the selected sales data." :
+      `Reviewed run started ${openingDate(run.date)} · Independent of the selected sales period.`}</p>
+    ${verdicts ? `<details><summary>Reviewer decisions</summary><ul class="reviews-list">${verdicts}</ul></details>` : ""}
+    ${evidence}
+  </section>`;
 }
 
 function areaPerformance() {
   return `<section aria-labelledby="areas-heading">
     <h2 class="section-heading" id="areas-heading">Area performance</h2>
-    <div class="area-summary">${areas.filter((area) => !state.area || state.area === area).map((area) => {
+    <div class="area-summary">${areas.filter((area) => !state.area.size || state.area.has(area)).map((area) => {
       const group = sales.filter((store) => store.area === area && matchesStoreFilters(store));
       const total = totals(group);
       return `<article><div><h3>${html(area)}</h3><small>${money.format(total.current)} current sales</small></div>
@@ -309,31 +374,34 @@ function overallTrend() {
     <div class="overall-chart-scroll"><canvas id="overall-trend" width="960" height="250" role="img"
       aria-label="Weekly in-store sales in ringgit, comparing the current period with the same weeks last year."></canvas></div>
     <details><summary>Weekly sales values</summary>
-      <table><thead><tr><th scope="col">Week ending</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
+      <table><thead><tr><th scope="col">Week of month</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
       <tbody>${rows.map(({ current, prior }, index) =>
-        `<tr><th scope="row">${weekEnding(index)}</th><td>${money.format(current)}</td><td>${prior === null ? "—" : money.format(prior)}</td></tr>`).join("")}</tbody></table>
+        `<tr><th scope="row">${weekOfMonth(index)}</th><td>${money.format(current)}</td><td>${prior === null ? "—" : money.format(prior)}</td></tr>`).join("")}</tbody></table>
     </details>
   </section>`;
 }
 
+function multiSelect(name, label, options, selected) {
+  return `<details class="store-multiselect"${state.openFilter === name ? " open" : ""}>
+    <summary id="performance-${name}">${label} · ${selected.size ? `${selected.size} selected` : "All"}</summary>
+    <div class="store-options"><button class="button" data-clear-filter="${name}">Clear selection</button>
+    ${options.map(([value, text]) => `<label><input type="checkbox" data-filter-group="${name}" value="${html(value)}"${selected.has(value) ? " checked" : ""}> ${html(text)}</label>`).join("")}</div>
+  </details>`;
+}
+
 function overviewFilters() {
-  const stores = baseSales.filter(matchesStoreFilters);
+  const year = selectedMonth.slice(0, 4);
+  const month = selectedMonth.slice(5);
+  const years = [...new Set(reportingMonths.map((period) => period.slice(0, 4)))].reverse();
+  const months = reportingMonths.filter((period) => period.startsWith(year)).map((period) => period.slice(5));
   return `<div class="overview-filters">
-    <fieldset class="date-range"><legend>Date range</legend>
-      <label for="performance-start">From <output id="range-start-label">${openingDate(availableWeeks[rangeStart])}</output></label>
-      <input id="performance-start" type="range" min="0" max="${availableWeeks.length - 1}" value="${rangeStart}" aria-valuetext="${openingDate(availableWeeks[rangeStart])}">
-      <label for="performance-end">To <output id="range-end-label">${openingDate(period.ending)}</output></label>
-      <input id="performance-end" type="range" min="0" max="${availableWeeks.length - 1}" value="${rangeEnd}" aria-valuetext="${openingDate(period.ending)}">
-    </fieldset>
-    <details class="store-multiselect"${state.storeMenu ? " open" : ""}>
-      <summary id="performance-store">Stores · ${state.scope.size ? `${state.scope.size} selected` : "All stores"}</summary>
-      <div class="store-options"><button class="button" data-clear-stores>All stores</button>
-      ${stores.map(({ id, name }) => `<label><input type="checkbox" data-store-option="${html(id)}"${state.scope.has(id) ? " checked" : ""}> ${html(name || id)}</label>`).join("")}</div>
-    </details>
-    <label>Store format <select id="performance-format"><option value="">All formats</option>${storeFormats.map((format) =>
-      `<option value="${html(format)}"${state.format === format ? " selected" : ""}>${html(formatLabel(format))}</option>`).join("")}</select></label>
-    <label>Area <select id="performance-area"><option value="">All areas</option>${areas.map((area) =>
-      `<option value="${html(area)}"${state.area === area ? " selected" : ""}>${html(area)}</option>`).join("")}</select></label>
+    <label>Month <select id="performance-month">${months.map((value) =>
+      `<option value="${value}"${value === month ? " selected" : ""}>${monthName.format(new Date(`${year}-${value}-01`))}</option>`).join("")}</select></label>
+    <label>Year <select id="performance-year">${years.map((value) =>
+      `<option${value === year ? " selected" : ""}>${value}</option>`).join("")}</select></label>
+    ${multiSelect("store", "Stores", baseSales.map(({ id, name }) => [id, name || id]), state.scope)}
+    ${multiSelect("format", "Store format", storeFormats.map((format) => [format, formatLabel(format)]), state.format)}
+    ${multiSelect("area", "Area", areas.map((area) => [area, area]), state.area)}
   </div>`;
 }
 
@@ -354,15 +422,18 @@ function scan() {
           <strong class="amber-text">${single ? single.flagged === null ? "Unavailable" : single.flagged ? "Flagged" : "No flag" : `${overall.flagged} of ${overall.comparable}`}</strong>
           <small>Flagged when sales rise or fall by more than ${threshold}% vs. last year</small></article>
       </div>
-      ${overallTrend()}
+      <div class="sales-overview-layout">${overallTrend()}${storePerformanceTable()}</div>
     </section>
-    ${overviewFindings()}
-    <section class="panel scan-panel">
+    ${overviewFindings()}`;
+}
+
+function storePerformanceTable() {
+  return `<section class="panel scan-panel">
       <div class="panel-heading"><h2>Store performance</h2><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search stores" aria-label="Search stores" value="${html(state.query)}"></label></div>
       <div class="filters" aria-label="Filter by flag status">
         ${[["all", "All stores"], ["flagged", "Flagged"], ["clear", "No flag"]].map(([id, label]) => `<button data-filter="${id}" aria-pressed="${state.filter === id}">${label}</button>`).join("")}
       </div>
-      <div class="table-scroll"><table><thead><tr><th>Store name</th><th>Store format</th><th>Area</th><th>Opening date</th><th>Current sales</th><th>Last year</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Store name</th><th>Store format</th><th>Area</th><th>Opening date</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
       <div class="table-footer" id="table-count" aria-live="polite"></div>
     </section>`;
 }
@@ -372,19 +443,20 @@ function renderRows() {
   const rows = scope.filter(({ id, name, area, flagged }) =>
     `${id} ${name} ${area}`.toLowerCase().includes(state.query.toLowerCase().trim()) &&
     (state.filter === "all" || flagged === (state.filter === "flagged")));
-  document.querySelector("#store-rows").innerHTML = rows.map(({ id, name, area, opened, current, prior, change, flagged, store_format }) =>
+  document.querySelector("#store-rows").innerHTML = rows.map(({ id, name, area, area_name, opened, change, flagged, store_format }) =>
     `<tr><td><button class="store-label store-details-link" data-store="${html(id)}"><span class="store-icon" aria-hidden="true">▥</span>${html(name || id)}</button></td>
-    <td>${html(formatLabel(storeFormat({ store_format })))}</td><td>${html(area)}</td><td class="opening-date">${opened ? openingDate(opened) : "—"}</td><td>${money.format(current)}</td><td>${prior === null ? "—" : money.format(prior)}</td>
+    <td>${html(formatLabel(storeFormat({ store_format })))}</td><td>${html(area)}${area_name ? `<small>${html(area_name)}</small>` : ""}</td>
+    <td class="opening-date">${opened ? openingDate(opened) : "—"}</td>
     <td><strong class="${change < 0 ? "negative" : "teal-text"}">${percent(change)}</strong></td>
     <td>${flagged ? `<button class="pill amber flag-link" data-store="${html(id)}" aria-label="View flagged store ${html(id)}">Flagged ↗</button>` : status(flagged)}</td></tr>`
-  ).join("") || '<tr><td colspan="8">No stores match these filters.</td></tr>';
+  ).join("") || '<tr><td colspan="6">No stores match these filters.</td></tr>';
   document.querySelector("#table-count").textContent = `Showing ${rows.length} of ${scope.length} stores`;
 }
 
 function customerReviews(stores) {
   if (!stores.some((store) => store.reviews)) return "";
   const reviews = stores.flatMap((store) => (store.reviews ?? []).map((review) => ({ ...review, store: store.name || store.id })))
-    .filter(({ date, language }) => date >= period.recent[0] && date <= period.ending &&
+    .filter(({ date, language }) => date >= period.start && date <= period.ending &&
       (!state.reviewLanguage || state.reviewLanguage === language));
   const lists = [["Top 5", -1], ["Lowest 5", 1]].map(([title, direction]) => {
     const ranked = [...reviews].sort((left, right) => direction * (left.rating - right.rating) ||
@@ -434,7 +506,7 @@ function storeEvidence(store) {
 function storeOverview() {
   const store = sales.find(({ id }) => id === state.store);
   const { id, area, opened, prior, current, change, flagged, weeks } = store;
-  const overview = `${heading(html(store.name || id), html(area), '<button class="button" data-go="scan">← Performance overview</button>')}
+  const overview = `${heading(html(store.name || id), html([area, store.area_name].filter(Boolean).join(" · ")), '<button class="button" data-go="scan">← Performance overview</button>')}
     <section class="panel detail"><div class="detail-header"><h2>Year-over-year sales</h2>${status(flagged)}</div>
       <p>Reporting period ending ${openingDate(period.ending)}</p>
       <dl><dt>Opening date</dt><dd>${openingDate(opened)}</dd>
@@ -442,13 +514,15 @@ function storeOverview() {
       <dt>Change</dt><dd>${trace("scan", percent(change))}</dd></dl></section>`;
   if (generated) {
     return `${overview}
+      <section aria-labelledby="store-findings-title"><h2 class="section-heading" id="store-findings-title">Store findings</h2>${reviewedFindings(store)}</section>
       <section class="panel detail"><h2>Weekly sales comparison</h2>
       <table><thead><tr><th scope="col">Week ending</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
       <tbody>${weeks.map(({ current, prior }, index) => `<tr><th scope="row">${weekEnding(index)}</th>
         <td>${trace("scan", money.format(current))}</td><td>${prior === null ? "—" : trace("scan", money.format(prior))}</td></tr>`).join("")}</tbody></table></section>
-      ${historicalEvidence() ? '<section class="panel detail"><p>Catchment sales and stockouts are available for the latest reporting period.</p></section>' : storeEvidence(store)}
-      ${customerReviews([store])}
-      <section class="panel detail"><h2>Findings</h2><p>Investigation findings require a reviewed run log for this world.</p></section>`;
+      ${historicalEvidence() && (store.online || store.stockouts || store.competitors) ?
+        `<section class="panel detail"><p>Catchment and stockout evidence covers the reporting period ending ${openingDate(defaultEnding)}.</p></section>` : ""}
+      ${storeEvidence(store)}
+      ${customerReviews([store])}`;
   }
   const [, , , gap, low, high, , result] = preview.stores.find(([storeId]) => storeId === id);
   const content = state.store === "S05" ? `
@@ -464,10 +538,10 @@ function storeOverview() {
     </div>`
     : "";
   return `${overview}
-    <section class="panel detail store-summary"><div><h2>Holiday-aligned peer gap</h2><p>26-week investigation context · ${preview.scanSource}</p></div>
-    ${trace("scan", `${percent(gap)} · ${range(low, high)}`)} ${result ? `<strong>${result}</strong>` : ""}</section>
+    ${typeof investigationData === "undefined" ? `<section class="panel detail store-summary"><div><h2>Holiday-aligned peer gap</h2><p>26-week investigation context · ${preview.scanSource}</p></div>
+    ${trace("scan", `${percent(gap)} · ${range(low, high)}`)} ${result ? `<strong>${result}</strong>` : ""}</section>` : ""}
     <div class="split investigation">
-      <section aria-labelledby="findings-title"><h2 class="section-heading" id="findings-title">Findings</h2>${findings()}</section>
+      <section aria-labelledby="findings-title"><h2 class="section-heading" id="findings-title">Store findings</h2>${reviewedFindings(store)}</section>
       ${investigationTimeline()}
     </div>
     ${content}`;
@@ -540,6 +614,7 @@ function renderEvents() {
 
 function drawOverallTrend() {
   const chart = document.querySelector("#overall-trend");
+  chart.width = chart.clientWidth || chart.width;
   const ctx = chart.getContext("2d");
   const rows = trendRows();
   const values = rows.flatMap(({ current, prior }) => [current, prior]).filter((value) => value !== null);
@@ -551,12 +626,12 @@ function drawOverallTrend() {
   const step = ([1, 2, 5, 10].find((factor) => rawStep <= factor * power) ?? 10) * power;
   const low = Math.max(0, Math.floor((minValue - padding) / step) * step);
   const high = Math.ceil((maxValue + padding) / step) * step;
-  const frame = { left: 95, right: chart.width - 34, top: 20, bottom: chart.height - 38 };
+  const frame = { left: chart.width < 500 ? 72 : 95, right: chart.width - 16, top: 20, bottom: chart.height - 38 };
   const x = (index) => frame.left + (index + 0.5) * (frame.right - frame.left) / rows.length;
   const y = (value) => frame.bottom - (value - low) / (high - low) * (frame.bottom - frame.top);
   const compact = new Intl.NumberFormat("en-MY", { notation: "compact", maximumFractionDigits: 2 });
 
-  ctx.font = "14px system-ui";
+  ctx.font = `${chart.width < 500 ? 12 : 14}px system-ui`;
   ctx.fillStyle = "#536579";
   ctx.textBaseline = "middle";
   ctx.textAlign = "right";
@@ -572,9 +647,9 @@ function drawOverallTrend() {
   }
   ctx.textAlign = "center";
   rows.forEach((_, index) => {
-    ctx.fillText(weekEnding(index), x(index), frame.bottom + 19);
+    ctx.fillText(weekOfMonth(index), x(index), frame.bottom + 19);
   });
-  for (const [key, color] of [["prior", "#617c9b"], ["current", "#086e63"]]) {
+  for (const [key, color] of [["prior", "#617c9b"], ["current", "#153BB2"]]) {
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
     ctx.lineWidth = 3;
@@ -664,6 +739,7 @@ function drawMap() {
 
 function render() {
   mapResize?.disconnect();
+  trendResize?.disconnect();
   sales = salesForPeriod();
   const scope = scopedSales();
   if (state.page === "scan" && scope.length === 1) state.store = scope[0].id;
@@ -679,6 +755,10 @@ function render() {
     renderRows();
     if (calendarEvents.length) renderEvents();
     drawOverallTrend();
+    if (typeof ResizeObserver !== "undefined") {
+      trendResize = new ResizeObserver(drawOverallTrend);
+      trendResize.observe(page.querySelector(".overall-chart-scroll"));
+    }
     mountStoreMap();
   }
   if (!generated && state.page === "store" && state.store === "S05") {
@@ -687,26 +767,28 @@ function render() {
   }
 }
 
-function filterStore(id, keepMenu = false) {
-  if (!id) state.scope.clear();
-  else if (state.scope.has(id)) state.scope.delete(id);
-  else state.scope.add(id);
-  state.storeMenu = keepMenu;
+function updateSelection(group, value, keepMenu) {
+  const selected = group === "store" ? state.scope : state[group];
+  if (!value) selected.clear();
+  else if (selected.has(value)) selected.delete(value);
+  else selected.add(value);
+  state.openFilter = keepMenu ? group : "";
   state.query = "";
   state.filter = "all";
   render();
-  const focusTarget = keepMenu && id ? `[data-store-option="${CSS.escape(id)}"]` : "#performance-store";
+  const focusTarget = keepMenu && value
+    ? `[data-filter-group="${group}"][value="${CSS.escape(value)}"]` : `#performance-${group}`;
   page.querySelector(focusTarget)?.focus({ preventScroll: true });
 }
 
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { page: destination, store, scope, filter, trace: callId, go, clearStores } = button.dataset;
+  const { page: destination, store, scope, filter, trace: callId, go, clearFilter } = button.dataset;
   if (scope) {
-    filterStore(scope);
-  } else if (clearStores !== undefined) {
-    filterStore("", true);
+    updateSelection("store", scope, false);
+  } else if (clearFilter !== undefined) {
+    updateSelection(clearFilter, "", true);
   } else if (destination || go || store) {
     if (store) state.store = store;
     state.page = destination || go || "store";
@@ -737,33 +819,37 @@ page.addEventListener("input", (event) => {
   if (event.target.id === "search") {
     state.query = event.target.value;
     renderRows();
-  } else if (event.target.id === "performance-start" || event.target.id === "performance-end") {
-    const isStart = event.target.id === "performance-start";
-    const index = isStart ? Math.min(Number(event.target.value), rangeEnd) : Math.max(Number(event.target.value), rangeStart);
-    const date = isStart ? availableWeeks[index] : addDays(availableWeeks[index], 6);
-    const label = openingDate(date);
-    event.target.value = index;
-    event.target.setAttribute("aria-valuetext", label);
-    page.querySelector(isStart ? "#range-start-label" : "#range-end-label").textContent = label;
+  } else if (event.target.form?.id === "next-action-email") {
+    const form = event.target.form;
+    emailDrafts.set(form.dataset.draftKey, {
+      recipient: form.elements.recipient.value, subject: form.elements.subject.value, body: form.elements.body.value,
+    });
   }
 });
 
+page.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (form.id !== "next-action-email") return;
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  const { recipient, subject, body } = form.elements;
+  const address = encodeURIComponent(recipient.value.trim()).replace("%40", "@");
+  const message = encodeURIComponent(body.value.replace(/\r?\n/g, "\r\n"));
+  window.location.href = `mailto:${address}?subject=${encodeURIComponent(subject.value)}&body=${message}`;
+});
+
 page.addEventListener("change", (event) => {
-  if (event.target.dataset?.storeOption) {
-    filterStore(event.target.dataset.storeOption, true);
-  } else if (event.target.id === "performance-start" || event.target.id === "performance-end") {
+  if (event.target.dataset?.filterGroup) {
+    updateSelection(event.target.dataset.filterGroup, event.target.value, true);
+  } else if (event.target.id === "performance-month" || event.target.id === "performance-year") {
     const id = event.target.id;
-    const index = Number(event.target.value);
-    if (id === "performance-start") rangeStart = Math.min(index, rangeEnd);
-    else rangeEnd = Math.max(index, rangeStart);
+    const [year, month] = selectedMonth.split("-");
+    const targetYear = id === "performance-year" ? event.target.value : year;
+    const targetMonth = `${targetYear}-${id === "performance-month" ? event.target.value : month}`;
+    selectedMonth = reportingMonths.includes(targetMonth) ? targetMonth :
+      reportingMonths.filter((value) => value.startsWith(targetYear)).at(-1);
     period = selectedPeriod();
     if (eventYears.includes(period.ending.slice(0, 4))) calendarYear = period.ending.slice(0, 4);
-    render();
-    page.querySelector(`#${id}`).focus({ preventScroll: true });
-  } else if (event.target.id === "performance-area" || event.target.id === "performance-format") {
-    const id = event.target.id;
-    state[id === "performance-area" ? "area" : "format"] = event.target.value;
-    state.scope = new Set(baseSales.filter(matchesStoreFilters).map(({ id }) => id).filter((id) => state.scope.has(id)));
     render();
     page.querySelector(`#${id}`).focus({ preventScroll: true });
   } else if (event.target.id === "review-language") {

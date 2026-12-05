@@ -41,5 +41,23 @@ def dashboard_calendar(export_file: Path | None = None) -> dict:
         return {"error": f"Could not load calendar events: {error}"}
     if source != CALENDAR_FILE:
         data["source"] = source.name
+    assumptions = export_file.with_name("asm_calendar_daily.csv") if export_file is not None else None
+    if assumptions is not None and assumptions.is_file():
+        try:
+            with assumptions.open(encoding="utf-8-sig", newline="") as file:
+                for row in csv.DictReader(file):
+                    day = date.fromisoformat(row["date"]).isoformat()
+                    names = []
+                    if row["payday"].lower() == "true":
+                        names.append("Payday (assumed)")
+                    if row["mega_sale"]:
+                        names.append(f"Mega-sale {row['mega_sale']} (assumed)")
+                    data["events"].extend({
+                        "start_date": day, "end_date": day, "kind": "assumption",
+                        "name": name, "source": assumptions.name,
+                    } for name in names)
+        except (OSError, ValueError, KeyError) as error:
+            return {"error": f"Could not load calendar assumptions: {error}"}
+        data["events"].sort(key=lambda event: (event["start_date"], event["name"]))
     data["snapshot"] = use_snapshot
     return data

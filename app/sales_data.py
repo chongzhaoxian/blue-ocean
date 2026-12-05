@@ -62,7 +62,7 @@ def dashboard_data(connection, source: str, store_master: Path | None) -> dict:
     columns = {column[0] for column in connection.execute("DESCRIBE syn_stores").fetchall()}
     metadata = ", ".join(
         field if field in columns else "NULL"
-        for field in ("lat", "lon", "name", "size_band", "store_format", "opened")
+        for field in ("lat", "lon", "name", "size_band", "store_format", "opened", "area_name")
     )
     stores = connection.execute(
         f"SELECT store_id, area_type, {metadata} FROM syn_stores ORDER BY store_id"
@@ -113,12 +113,12 @@ def dashboard_data(connection, source: str, store_master: Path | None) -> dict:
 
     roster = {}
     if store_master is not None and store_master.is_file():
-        with store_master.open(encoding="utf-8-sig", newline="") as source:
-            roster = {row["store_id"]: row for row in csv.DictReader(source)}
+        with store_master.open(encoding="utf-8-sig", newline="") as roster_file:
+            roster = {row["store_id"]: row for row in csv.DictReader(roster_file)}
 
     rows = []
     totals_by_week = defaultdict(Decimal)
-    for store_id, area, latitude, longitude, name, size_band, store_format, opened in stores:
+    for store_id, area, latitude, longitude, name, size_band, store_format, opened, area_name in stores:
         comparison = roster.get(store_id)
         if comparison and latitude is not None and longitude is not None:
             same_location = (
@@ -130,6 +130,7 @@ def dashboard_data(connection, source: str, store_master: Path | None) -> dict:
                 size_band = size_band or comparison.get("size_band")
                 store_format = store_format or comparison.get("store_format")
                 opened = opened or comparison.get("opened")
+                area_name = area_name or comparison.get("area_name")
         opened = date.fromisoformat(str(opened)) if opened else None
         for week in report_weeks:
             if (store_id, week) not in weekly and (opened is None or opened <= week + timedelta(days=6)):
@@ -146,6 +147,7 @@ def dashboard_data(connection, source: str, store_master: Path | None) -> dict:
             "store_format": store_format,
             "history": history[store_id],
             "opened": opened.isoformat() if opened else None,
+            "area_name": area_name,
             "area": area.capitalize() if area else "Unassigned",
             "current": float(current),
             "prior": float(prior) if comparable else None,
