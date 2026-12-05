@@ -11,7 +11,7 @@ from math import fsum
 from pathlib import Path
 from random import Random
 
-from .calendar.build_calendar import dates_between, iso_monday, read_events
+from .calendar.build_calendar import dates_between, is_payday, iso_monday, read_events
 
 
 HERE = Path(__file__).resolve().parent
@@ -33,7 +33,7 @@ def demand_weights(year, stores, plan, holidays, school_breaks, rng):
             weight *= factors['public_holiday']
         if day in school_breaks:
             weight *= factors['school_break']
-        if day.day == calendar.monthrange(day.year, day.month)[1]:
+        if is_payday(day):
             weight *= factors['payday']
         if day.month == 12:
             weight *= factors['year_end']

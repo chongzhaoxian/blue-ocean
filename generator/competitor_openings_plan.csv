@@ -1,0 +1,19 @@
+competitor_id,name,opening_date,category,store_id,distance_km,bearing_degrees,second_store_id,second_distance_km,event_set
+C01,Rival A,2024-04-06,General fashion,S14,2.2,55,,,network_only
+C02,Rival B,2024-08-10,Kidswear specialist,S17,2.4,30,,,network_only
+C03,Rival C,2025-03-29,Menswear specialist,S11,2.2,270,,,network_only
+C04,Rival D,2025-10-25,Denim and casualwear specialist,S26,2.1,180,,,network_only
+C05,Rival E,2026-05-02,General fashion,S03,1.5,,S04,4.0,scenario
+C06,Rival F,2026-06-06,Kidswear specialist,S13,2.4,120,,,evaluation_background
+C07,Rival G,2026-07-11,General fashion,S05,3.0,265,,,scenario
+C08,Rival H,2026-08-22,Sportswear specialist,S19,2.6,145,,,evaluation_background
+C09,Rival I,2024-02-24,Sportswear specialist,S12,1.8,30,,,network_only
+C10,Rival J,2024-07-13,Womenswear specialist,S21,1.4,135,,,network_only
+C11,Rival K,2024-11-16,Modestwear specialist,S23,2.1,45,,,network_only
+C12,Rival L,2025-01-25,General fashion,S20,2.3,320,,,network_only
+C13,Rival M,2025-05-24,Kidswear specialist,S16,1.7,160,,,network_only
+C14,Rival N,2025-08-16,Menswear specialist,S25,2.0,245,,,network_only
+C15,Rival O,2026-01-24,Traditional wear specialist,S27,2.1,125,,,network_only
+C16,Rival P,2026-04-11,Womenswear specialist,S28,1.8,45,,,network_only
+C17,Rival Q,2026-09-12,Modestwear specialist,S29,2.3,35,,,network_only
+C18,Rival R,2026-10-24,Denim and casualwear specialist,S30,2.1,135,,,network_only

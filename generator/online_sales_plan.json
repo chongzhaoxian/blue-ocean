@@ -1,0 +1,14 @@
+{
+  "grid_epsg": 32647,
+  "cell_size_m": 1000,
+  "grid_coverage_m": 6000,
+  "distance_decay_m": 2300,
+  "average_order_rm": 135,
+  "demand_multiplier": {
+    "weekend": 1.15,
+    "public_holiday": 1.08,
+    "payday": 1.70,
+    "mega_sale": 2.50
+  },
+  "demand_noise": {"cell": 0.25, "day": 0.10}
+}
