@@ -8,6 +8,29 @@ Pass an open B1 `RunLogWriter`. The analyst logs its tool calls and appends
 one validated `Finding`, which it also returns. Findings can cite only calls
 made by that analyst invocation.
 
+## Live investigation and B6
+
+Use `await run_live(world_path, store_id, seed=...)` from `agent_team.live`
+to connect a DuckDB world to the agent coordinator. It returns the run log
+path, store result, and validated summary. The app can configure SDK
+credentials before calling it. The command-line entry point loads the API key
+from the configured data directory and saves a validated summary alongside the log.
+
+```sh
+uv run python -m agent_team.live PATH_TO_WORLD STORE_ID --seed WORLD_SEED --runs-dir replay --run-id REPLAY_NAME
+```
+
+Repeat for the three demo stores, the judge store in each judge world, and
+each held-out store. For the held-out batch, omit `--runs-dir` to keep logs
+in the configured data folder. Use distinct run IDs for separate attempts.
+
+The runner logs an empty rival directory and skips the competition finding
+when there are no nearby openings. The frozen subject schema requires a
+real rival and opening week. When multiple verdicts pass, the runner uses
+coordinator order because the causes report different measures. Review
+search reports unavailable until a Role D adapter is supplied as
+`review_search` with the B2 tool signature.
+
 The coordinator should bind tool adapters to the cleaned world before calling
 this entry point. Supply a name-to-callable mapping. All adapters take
 `store` and `call_id` as keyword arguments and return a team ToolEnvelope
@@ -22,7 +45,7 @@ or equivalent mapping. Additional arguments are:
 
 Only the assigned tools are registered with the SDK. Tests use a scripted SDK
 model and deterministic S05-shaped tool envelopes. No API key or world file
-is needed for those tests. The adapters are not yet wired to Role D's tools.
+is needed for those tests.
 
 
 ## B3 coordinator entry point
