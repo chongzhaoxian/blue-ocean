@@ -141,10 +141,8 @@ def present_weekly_brief(sales: dict, monday: str, investigations: dict) -> None
     today = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date()
     windows = local_event_window(today)
     current_window = windows[1][1]
-    with st.expander("Klang Valley events and competitor news"):
-        st.caption("Public market context · based on the current Kuala Lumpur calendar.")
-        for label, start, end in windows:
-            st.text(f"{label} · {start:%d %b}–{end:%d %b %Y}")
+    with st.expander("Key events and competitor news"):
+        st.caption("Klang Valley · last week through next week · public market context")
         outlook = state.setdefault("regional_web_brief", {})
         if st.button("Find local events and competitor news"):
             period_text = "; ".join(f"{label} {start.isoformat()} to {end.isoformat()}" for label, start, end in windows)

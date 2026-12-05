@@ -6,7 +6,6 @@ from pathlib import Path
 import duckdb
 import streamlit as st
 
-from app.calendar_events import dashboard_calendar
 from app.investigation_summary import file_sha256, load_investigations
 from app.map_references import with_map_references
 from app.sales_data import load_exports, load_sales
@@ -33,7 +32,7 @@ def dashboard_investigations(world_sha256: str | None) -> dict:
 
 
 def dashboard_html(
-    generated_sales: dict | None = None, calendar_file: Path | None = None, *,
+    generated_sales: dict | None = None, *,
     world_sha256: str | None = None, sales_week: str | None = None, embedded: bool = False,
 ) -> str:
     """Inline the dashboard's local assets for Streamlit's iframe."""
@@ -51,11 +50,10 @@ def dashboard_html(
     template = template.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
     for source in ("../fixtures/ui-preview.js", "dashboard.js"):
         template = template.replace(f'<script defer src="{source}"></script>', "")
-    calendar = json.dumps(dashboard_calendar(calendar_file)).replace("<", "\\u003c")
     investigations = dashboard_investigations(world_sha256)
     reviewed = json.dumps(investigations).replace("<", "\\u003c")
     scripts = (
-        f"<script>\n{data_script}\nconst calendarData = {calendar};\n"
+        f"<script>\n{data_script}\n"
         f"const investigationData = {reviewed};\n"
         f"const selectedSalesWeek = {json.dumps(sales_week)};\n</script>\n"
         f"<script>\n{dashboard}\n</script>"
@@ -71,13 +69,11 @@ if __name__ == "__main__":
     roster = Path(roster_path).expanduser() if roster_path else APP_DIR.parent / "generator" / "syn_stores.csv"
     default_directory = DATA_DIR / "worlds"
     world = Path(override).expanduser() if override else default_directory / f"world_{SEEDS['demo']}.duckdb"
-    calendar_file = None
     world_sha256 = None
     try:
         if export_path:
             directory = Path(export_path).expanduser()
             sales = load_exports(directory, store_master=roster)
-            calendar_file = directory / "calendar_events.csv"
         elif world.is_file():
             if os.environ.get("BO_RUNS_DIR"):
                 world_sha256 = file_sha256(world, ".duckdb")
@@ -88,7 +84,6 @@ if __name__ == "__main__":
             raise ValueError(f"Generated sales file not found: {world}")
         elif (default_directory / "syn_sales_daily.csv").is_file():
             sales = load_exports(default_directory, store_master=roster)
-            calendar_file = default_directory / "calendar_events.csv"
         else:
             sales = None
     except (duckdb.Error, OSError, ValueError) as error:
@@ -117,6 +112,6 @@ if __name__ == "__main__":
                                         format_func=lambda value: iso_week(date.fromisoformat(value)))
                     present_weekly_brief(sales, week, dashboard_investigations(world_sha256))
                 st.iframe(
-                    dashboard_html(sales, calendar_file, world_sha256=world_sha256, sales_week=week, embedded=True),
+                    dashboard_html(sales, world_sha256=world_sha256, sales_week=week, embedded=True),
                     height="content", alt="Blue Ocean store performance dashboard",
                 )

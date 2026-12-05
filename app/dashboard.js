@@ -6,16 +6,8 @@ const state = { page: "scan", store: "S05", scope: new Set(), filter: "all", are
 const generated = typeof generatedSales !== "undefined" ? generatedSales : null;
 const source = generated?.source ?? preview.scanSource;
 const asOf = generated?.asOf ?? preview.asOf;
-const calendar = typeof calendarData !== "undefined" ? calendarData : { events: [] };
 const investigations = typeof investigationData !== "undefined" ? investigationData : { stores: {}, errors: [] };
 const emailDrafts = new Map();
-const calendarEvents = calendar.events ?? [];
-const eventYears = [...new Set(calendarEvents.flatMap(({ start_date, end_date }) => {
-  const first = Number(start_date.slice(0, 4));
-  const last = Number(end_date.slice(0, 4));
-  return Array.from({ length: last - first + 1 }, (_, offset) => String(first + offset));
-}))].sort().reverse();
-let calendarYear = eventYears.includes(asOf.slice(0, 4)) ? asOf.slice(0, 4) : eventYears[0];
 const eventDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const openingDate = (opened) => opened ? eventDate.format(new Date(opened)) : "Unavailable";
 const millions = new Intl.NumberFormat("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -418,7 +410,7 @@ function scan() {
   const single = scope.length === 1 ? scope[0] : null;
   return `${heading("Weekly store performance", `Week ending ${openingDate(period.ending)} compared with the same week last year.`)}
     ${overviewFilters()}
-    <div class="map-context-layout">${storeLocations()}<div class="overview-sidebar">${calendarPanel()}${areaPerformance()}</div></div>
+    <div class="map-context-layout">${storeLocations()}${areaPerformance()}</div>
     <section aria-labelledby="overall-heading">
       <h2 class="section-heading" id="overall-heading">${single ? `${html(single.name || single.id)} performance` : "Overall performance"}</h2>
       <div class="summary">
@@ -588,29 +580,6 @@ function investigationTimeline() {
     <dt>Data check</dt><dd>${trace("quality", preview.calls.quality.details.message)}</dd></dl></section>`;
 }
 
-function calendarPanel() {
-  return `<section class="panel calendar-panel" aria-labelledby="calendar-list-title">
-    <div class="panel-heading">
-      <h2 id="calendar-list-title">Calendar events</h2>
-      ${calendarEvents.length ? `<label class="calendar-year">Year <select id="calendar-year">${eventYears.map((year) =>
-        `<option${year === calendarYear ? " selected" : ""}>${year}</option>`).join("")}</select></label>` : ""}
-    </div>
-    ${calendarEvents.length ? `<div class="calendar-scroll" tabindex="0" role="region" aria-label="Calendar event list">
-      <table class="calendar-table"><thead><tr><th scope="col">Dates</th><th scope="col">Event</th></tr></thead><tbody id="event-rows"></tbody></table>
-    </div>` : `<p class="calendar-empty">${html(calendar.error ||
-      (calendar.source ? "The calendar source contains no events." : "Open the dashboard through Streamlit to load calendar events."))}</p>`}
-  </section>`;
-}
-
-function renderEvents() {
-  const rows = calendarEvents.filter(({ start_date, end_date }) =>
-    start_date <= `${calendarYear}-12-31` && end_date >= `${calendarYear}-01-01`);
-  document.querySelector("#event-rows").innerHTML = rows.map(({ start_date, end_date, name }) => {
-    const dates = eventDate.formatRange(new Date(start_date), new Date(end_date));
-    return `<tr><td>${dates}</td><td>${html(name)}</td></tr>`;
-  }).join("") || '<tr><td colspan="2">No events for this year.</td></tr>';
-}
-
 function drawOverallTrend() {
   const chart = document.querySelector("#overall-trend");
   chart.width = chart.clientWidth || chart.width;
@@ -753,7 +722,6 @@ function render() {
   page.innerHTML = screens[state.page]();
   if (state.page === "scan") {
     renderRows();
-    if (calendarEvents.length) renderEvents();
     drawOverallTrend();
     if (typeof ResizeObserver !== "undefined") {
       trendResize = new ResizeObserver(drawOverallTrend);
@@ -852,17 +820,12 @@ page.addEventListener("change", (event) => {
   } else if (event.target.id === "performance-week") {
     selectedWeek = event.target.value;
     period = selectedPeriod();
-    if (eventYears.includes(period.ending.slice(0, 4))) calendarYear = period.ending.slice(0, 4);
     render();
     page.querySelector("#performance-week").focus({ preventScroll: true });
   } else if (event.target.id === "review-language") {
     state.reviewLanguage = event.target.value;
     render();
     page.querySelector("#review-language").focus({ preventScroll: true });
-  } else if (event.target.id === "calendar-year") {
-    calendarYear = event.target.value;
-    renderEvents();
-    page.querySelector(".calendar-scroll").scrollTop = 0;
   }
 });
 

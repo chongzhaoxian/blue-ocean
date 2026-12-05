@@ -185,8 +185,8 @@ def test_generator_csvs_and_evidence_reach_streamlit(tmp_path, monkeypatch):
     assert not app.exception
     html = app.get("iframe")[0].proto.srcdoc
     assert "Size unavailable" in html
-    assert "Payday (assumed)" in html
-    assert "Mega-sale 10.10 (assumed)" in html
+    assert "Payday (assumed)" not in html
+    assert "Mega-sale 10.10 (assumed)" not in html
 
 
 def test_map_can_use_store_master_when_the_world_omits_format(sales_world, tmp_path):
@@ -207,7 +207,7 @@ def test_map_can_use_store_master_when_the_world_omits_format(sales_world, tmp_p
     assert flagged["opened"] is None
 
 
-def test_calendar_events_are_loaded_into_streamlit(monkeypatch, tmp_path):
+def test_annual_calendar_is_not_embedded_in_streamlit(monkeypatch, tmp_path):
     from app.calendar_events import load_calendar
 
     csv_file = tmp_path / "calendar_events.csv"
@@ -229,6 +229,6 @@ def test_calendar_events_are_loaded_into_streamlit(monkeypatch, tmp_path):
     assert not app.exception
     html = app.get("iframe")[0].proto.srcdoc
     assert 'data-page="calendar"' not in html
-    assert 'id="calendar-year"' in html
-    assert 'const calendarData = ' in html
-    assert "End-of-school-year break" in html
+    assert 'id="calendar-year"' not in html
+    assert "const calendarData = " not in html
+    assert "End-of-school-year break" not in html

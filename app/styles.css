@@ -52,7 +52,6 @@ h4 { font-size: 13px; }
   margin-bottom: 20px;
 }
 .location-panel { display: flex; flex-direction: column; }
-.overview-sidebar { display: grid; align-content: start; gap: 14px; min-width: 0; }
 .sales-overview-layout, .findings-action-layout { display: grid; gap: 14px; margin-bottom: 20px; align-items: start; }
 .sales-overview-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 .findings-action-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -190,14 +189,8 @@ h4 { font-size: 13px; }
 .filters { display: flex; gap: 5px; padding: 0 18px 12px; }
 .filters button { border: 0; background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 6px; font-size: 12px; }
 .filters button[aria-pressed="true"] { background: var(--blue-bg); color: var(--blue); font-weight: 700; }
-.filters select, .calendar-year select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; background: white; color: inherit; font: inherit; font-size: 12px; }
+.filters select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; background: white; color: inherit; font: inherit; font-size: 12px; }
 .filters select { margin-left: auto; }
-.calendar-year { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
-.calendar-scroll { max-height: clamp(260px, 31vw, 380px); overflow: auto; border-radius: 0 0 12px 12px; }
-.calendar-table th { position: sticky; top: 0; }
-.calendar-table td:first-child { width: 44%; }
-.calendar-table td:last-child { width: auto; }
-.calendar-empty { padding: 0 18px 14px; color: var(--muted); }
 .overall-trend h3 { margin-top: 0; }
 .overall-chart-scroll { overflow-x: auto; }
 .overall-chart-scroll canvas { width: 100%; }

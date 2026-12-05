@@ -28,8 +28,6 @@ The app expects these paths relative to that directory:
 | `competitors/syn_competitors.csv` | Nearby competitors, distances, and opening dates |
 | `stock/syn_stock.csv` | Out-of-stock days by category |
 | `reviews/syn_reviews.csv` | Five highest- and lowest-rated reviews across the selected stores, dates, and language |
-| `calendar_events.csv` | Optional calendar override for the same export |
-| `asm_calendar_daily.csv` | Payday and mega-sale assumptions alongside calendar events |
 
 The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Week ending** filter sets the sales totals and compares that week with the matching ISO week last year. The trend chart retains the recent weeks through the selected week. Use the multi-select filters for stores, formats, and areas to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year comparison. Open store details from the table to see the latest reporting period’s generated evidence.
 
@@ -50,10 +48,6 @@ synthetic store IDs and original coordinates, the map uses public mall
 reference points from OpenStreetMap. The display pins are separate from the
 store coordinates used for catchment and investigation calculations. Other
 rosters use their supplied pins.
-
-## Calendar events
-
-The Calendar events panel beside the store map reads `generator/calendar/calendar_events.csv` in Streamlit and can be filtered by year. If that file is absent, the app uses the snapshot of the generator team's CSV from commit `b59dfc5`.
 
 ## Reviewed Store findings
 
