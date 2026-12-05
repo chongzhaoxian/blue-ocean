@@ -2,7 +2,7 @@ const page = document.querySelector("#page");
 const dialog = document.querySelector("#trace");
 const navigation = [...document.querySelectorAll("[data-page]")];
 const state = { page: "scan", store: "S05", scope: new Set(), filter: "all", area: new Set(), format: new Set(),
-  query: "", openFilter: "", reviewLanguage: "" };
+  query: "", openFilter: "", reviewLanguage: "", findingsStore: "" };
 const generated = typeof generatedSales !== "undefined" ? generatedSales : null;
 const source = generated?.source ?? preview.scanSource;
 const asOf = generated?.asOf ?? preview.asOf;
@@ -284,9 +284,17 @@ function mountStoreMap() {
   mapResize.observe(plot);
 }
 
+function overviewFindingsFilter() {
+  const options = baseSales.map(({ id, name }) =>
+    `<option value="${html(id)}"${id === state.findingsStore ? " selected" : ""}>${html(name || id)}</option>`
+  ).join("");
+  return `<div class="overview-filters"><label>Store for findings
+    <select id="findings-store"><option value="">Choose a store</option>${options}</select>
+  </label></div>`;
+}
+
 function overviewFindings() {
-  const scope = scopedSales();
-  const store = scope.length === 1 ? scope[0] : null;
+  const store = sales.find(({ id }) => id === state.findingsStore);
   return `<div class="findings-action-layout"><section aria-labelledby="overview-findings-title">
       <h2 class="section-heading" id="overview-findings-title">Store findings</h2>
       ${!store ? '<section class="panel detail"><p>Select one store to see its findings.</p></section>' :
@@ -398,7 +406,6 @@ function overviewFilters() {
   return `<div class="overview-filters">
     ${externalWeek ? "" : `<label>Week ending <select id="performance-week">${[...availableWeeks].reverse().map((day) =>
       `<option value="${html(day)}"${day === selectedWeek ? " selected" : ""}>${openingDate(addDays(day, 6))}</option>`).join("")}</select></label>`}
-    ${multiSelect("store", "Stores", baseSales.map(({ id, name }) => [id, name || id]), state.scope)}
     ${multiSelect("format", "Store format", storeFormats.map((format) => [format, formatLabel(format)]), state.format)}
     ${multiSelect("area", "Area", areas.map((area) => [area, area]), state.area)}
   </div>`;
@@ -422,7 +429,8 @@ function scan() {
       </div>
       <div class="sales-overview-layout">${overallTrend()}${storePerformanceTable()}</div>
     </section>
-    ${overviewFindings()}`;
+    ${overviewFindingsFilter()}
+    <div id="findings-output">${overviewFindings()}</div>`;
 }
 
 function storePerformanceTable() {
@@ -817,6 +825,9 @@ page.addEventListener("submit", (event) => {
 page.addEventListener("change", (event) => {
   if (event.target.dataset?.filterGroup) {
     updateSelection(event.target.dataset.filterGroup, event.target.value, true);
+  } else if (event.target.id === "findings-store") {
+    state.findingsStore = event.target.value;
+    page.querySelector("#findings-output").innerHTML = overviewFindings();
   } else if (event.target.id === "performance-week") {
     selectedWeek = event.target.value;
     period = selectedPeriod();

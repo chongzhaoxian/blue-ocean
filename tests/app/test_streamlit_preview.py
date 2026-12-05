@@ -42,6 +42,10 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert 'id="performance-${name}"' in html
     assert 'id="review-language"' in html
     assert html.index("const preview =") < html.index("function storeOverview(")
+    assert '<select id="findings-store">' in html
+    assert 'id="findings-output"' in html
+    assert 'multiSelect("store", "Stores"' not in html
+    assert html.index('storePerformanceTable()}</div>') < html.index('${overviewFindingsFilter()}')
     assert "Store findings" in html
     assert 'id="next-action-title">Next step</h2>' in html
     assert "Approve test plan" not in html
