@@ -74,8 +74,9 @@ The rules own the result, rule name, and plain-language reason. The adapter
 logs evidence and returns the final verdict for the coordinator to append.
 To enable one send-back, use `make_revision_runner(analyst_tools, model=...)`.
 A revision is a separate logged finding with a new ID. The final verdict
-references that ID. An invalid subject after revision fails the run instead
-of fabricating a verdict.
+references that ID. If no nearby opening can support the competition finding,
+the reviewer abstains and the coordinator continues with the other verdicts.
+The nearby-competitor lookup remains in the log.
 
 Pass `make_summary_agent(model=...)` from `agent_team.summary` as the
 summarizer. It validates the logged finding claims and verdict reasons before
