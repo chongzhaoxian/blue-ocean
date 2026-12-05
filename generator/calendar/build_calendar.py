@@ -1,4 +1,4 @@
-"""Build daily calendar CSVs and their ISO-week rollups from published dates."""
+"""Build daily calendar CSVs and ISO-week rollups from public and assumed dates."""
 
 import argparse
 import calendar
@@ -9,7 +9,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MEGA_SALE_MONTHS = (9, 10, 11, 12)
 
 
 def iso_monday(week: str) -> date:
@@ -38,6 +37,14 @@ def read_events(source: Path):
     return holidays, breaks
 
 
+def read_mega_sale_dates(source: Path) -> dict[tuple[int, int], str]:
+    with source.open(encoding="utf-8", newline="") as handle:
+        return {
+            (int(row["month"]), int(row["day"])): row["label"]
+            for row in csv.DictReader(handle)
+        }
+
+
 def write_csv(path: Path, columns: tuple[str, ...], rows: list[tuple]) -> None:
     with path.open('w', encoding='utf-8', newline='') as handle:
         writer = csv.writer(handle, lineterminator='\n')
@@ -52,6 +59,7 @@ def build(first_week: str, as_of_week: str, output: Path) -> None:
         raise ValueError('AS_OF_WEEK must be on or after FIRST_WEEK')
 
     holidays, breaks = read_events(HERE / 'calendar_events.csv')
+    mega_sale_dates = read_mega_sale_dates(HERE / 'mega_sale_dates.csv')
     public_daily, assumption_daily = [], []
     public_weekly, assumption_weekly = [], []
     for offset in range(0, (last_monday - first_monday).days + 1, 7):
@@ -64,9 +72,7 @@ def build(first_week: str, as_of_week: str, output: Path) -> None:
             names = holidays.get(day, [])
             school_break = day in breaks
             payday = day.day == calendar.monthrange(day.year, day.month)[1]
-            mega_sale = ''
-            if day.month in MEGA_SALE_MONTHS and day.day == day.month:
-                mega_sale = f'{day.month}.{day.day}'
+            mega_sale = mega_sale_dates.get((day.month, day.day), '')
             public_daily.append((
                 day, monday, year, week, json.dumps(names), str(school_break).lower(),
             ))
