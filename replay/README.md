@@ -40,7 +40,19 @@ Each summary was checked with `validate_replay_summary` against its paired
 log. The historical mini logs are local inputs.
 
 
-## B6 offline fallback run
+## Verify B1–B6 without an API key
+
+From a clean checkout, install the locked dependencies and run the Role B
+suite. The SDK-facing tests use scripted responses, and the B6 smoke test
+runs the deterministic fallback against the checked-in DuckDB fixture. The
+suite also validates the saved demo and judge replay summaries.
+
+```powershell
+uv sync --locked --python 3.11
+uv run --locked python -m pytest --import-mode=importlib tests/agent_team
+```
+
+### Regenerate the full B6 fallback batch
 
 From the repository root, choose a fresh output directory under the ignored
 `runs/` folder. These commands do not load credentials or call an API.
