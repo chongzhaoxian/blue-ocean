@@ -19,7 +19,7 @@ Read this section before every task in this file. Your person owns role B and is
 
 **Acceptance criteria (the role is done when every box is ticked)**
 - [ ] The coordinator runs a fixed order: data check, three analysts, reviewer for each Finding, store result, summary (test).
-- [ ] Each analyst returns a schema-valid Finding with its subject as the schema requires (empty for online); every call_id in it exists in the run log (test).
+- [x] Each analyst returns a schema-valid Finding with its subject as the schema requires (empty for online); every call_id in it exists in the run log (test).
 - [ ] The S05 run log shows data_check removing the duplicated W30.
 - [ ] An analyst cannot call another analyst's tools, and no agent can open `sealed/` (tests).
 - [ ] The reviewer's verdict always equals the rule result, and a Finding is sent back at most once (tests).
