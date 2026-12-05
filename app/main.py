@@ -6,14 +6,14 @@ import duckdb
 import streamlit as st
 
 from app.calendar_events import dashboard_calendar
-from app.sales_data import load_sales
+from app.sales_data import load_exports, load_sales
 from config.constants import DATA_DIR, SEEDS
 
 
 APP_DIR = Path(__file__).resolve().parent
 
 
-def dashboard_html(generated_sales: dict | None = None) -> str:
+def dashboard_html(generated_sales: dict | None = None, calendar_file: Path | None = None) -> str:
     """Inline the dashboard's local assets for Streamlit's iframe."""
     template = (APP_DIR / "index.html").read_text(encoding="utf-8")
     css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
@@ -27,7 +27,7 @@ def dashboard_html(generated_sales: dict | None = None) -> str:
     template = template.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
     for source in ("../fixtures/ui-preview.js", "dashboard.js"):
         template = template.replace(f'<script defer src="{source}"></script>', "")
-    calendar = json.dumps(dashboard_calendar()).replace("<", "\\u003c")
+    calendar = json.dumps(dashboard_calendar(calendar_file)).replace("<", "\\u003c")
     scripts = (
         f"<script>\n{data_script}\nconst calendarData = {calendar};\n</script>\n"
         f"<script>\n{dashboard}\n</script>"
@@ -38,13 +38,27 @@ def dashboard_html(generated_sales: dict | None = None) -> str:
 if __name__ == "__main__":
     st.set_page_config(page_title="Blue Ocean | Store performance", layout="wide")
     override = os.environ.get("BO_SALES_DB")
-    world = Path(override).expanduser() if override else DATA_DIR / "worlds" / f"world_{SEEDS['demo']}.duckdb"
-    if not world.is_file() and override:
-        st.error(f"Generated sales file not found: {world}")
-    else:
-        try:
-            sales = load_sales(world, store_master=APP_DIR.parent / "generator" / "syn_stores.csv") if world.is_file() else None
-        except (duckdb.Error, OSError, ValueError) as error:
-            st.error(f"Could not load generated sales from {world.name}: {error}")
+    export_path = os.environ.get("BO_SALES_EXPORTS")
+    roster_path = os.environ.get("BO_STORE_MASTER")
+    roster = Path(roster_path).expanduser() if roster_path else APP_DIR.parent / "generator" / "syn_stores.csv"
+    default_directory = DATA_DIR / "worlds"
+    world = Path(override).expanduser() if override else default_directory / f"world_{SEEDS['demo']}.duckdb"
+    calendar_file = None
+    try:
+        if export_path:
+            directory = Path(export_path).expanduser()
+            sales = load_exports(directory, store_master=roster)
+            calendar_file = directory / "calendar_events.csv"
+        elif world.is_file():
+            sales = load_sales(world, store_master=roster)
+        elif override:
+            raise ValueError(f"Generated sales file not found: {world}")
+        elif (default_directory / "syn_sales_daily.csv").is_file():
+            sales = load_exports(default_directory, store_master=roster)
+            calendar_file = default_directory / "calendar_events.csv"
         else:
-            st.iframe(dashboard_html(sales), height="content", alt="Blue Ocean store performance dashboard")
+            sales = None
+    except (duckdb.Error, OSError, ValueError) as error:
+        st.error(f"Could not load generated data: {error}")
+    else:
+        st.iframe(dashboard_html(sales, calendar_file), height="content", alt="Blue Ocean store performance dashboard")

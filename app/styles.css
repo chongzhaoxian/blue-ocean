@@ -61,6 +61,7 @@ h4 { font-size: 13px; }
 .location-legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 12px; }
 .location-legend i:not(.map-icon) { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #176bb9; vertical-align: middle; }
 .location-legend i.legend-flagged:not(.map-icon) { background: #ce282e; }
+.location-legend i.legend-unavailable:not(.map-icon) { background: #687783; }
 .format-legend { padding: 10px 14px 0; }
 .map-icon { display: inline-block; width: 12px; height: 12px; background: currentColor; vertical-align: middle; }
 .icon-square { border-radius: 2px; }
@@ -100,6 +101,23 @@ h4 { font-size: 13px; }
   transform: translate(-50%, -50%);
 }
 .store-marker.flagged { z-index: 1; color: #ce282e; }
+.store-marker[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; }
+.overview-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
+.overview-filters label { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.overview-filters select, .review-language select, .store-multiselect summary { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: white; color: #172838; font: inherit; }
+.date-range { display: grid; grid-template-columns: max-content minmax(100px, 1fr); align-items: center; gap: 4px 10px; min-width: min(320px, 100%); margin: 0; padding: 3px 10px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.date-range legend { padding: 0 4px; font-weight: 650; }
+.date-range label { font-size: 12px; }
+.date-range input { width: 100%; margin: 0; accent-color: #0b5a77; }
+.date-range output { color: #172838; }
+.store-multiselect { position: relative; }
+.store-multiselect summary { cursor: pointer; white-space: nowrap; }
+.store-options { position: absolute; z-index: 5; inset: calc(100% + 4px) auto auto 0; min-width: 170px; max-height: 275px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: white; box-shadow: 0 8px 20px #17283819; }
+.store-options label { padding: 4px 2px; cursor: pointer; }
+.store-options input { accent-color: #0b5a77; }
+.store-details-link { border: 0; background: none; padding: 0; text-align: left; }
+.store-details-link:hover { text-decoration: underline; }
+.store-marker.unavailable { color: #687783; }
 .store-marker .map-icon { width: 15px; height: 15px; }
 .store-marker.flagged::before {
   content: "";
@@ -174,6 +192,17 @@ h4 { font-size: 13px; }
 .overall-trend summary { color: var(--muted); cursor: pointer; font-size: 12px; }
 .overall-trend details table { margin-top: 8px; }
 .opening-date { white-space: nowrap; }
+.reviews-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.reviews-list li { padding: 8px 0; border-top: 1px solid var(--line); }
+.reviews-list small { color: var(--muted); }
+.review-language { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.review-rankings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.evidence-map { position: relative; aspect-ratio: 1; max-width: 320px; margin: 12px auto; background: #eef5f8; border-radius: 8px; }
+.evidence-map::before { content: ""; position: absolute; inset: 8%; border: 1px dashed #477493; border-radius: 50%; }
+.evidence-store, .evidence-cell, .evidence-rival { position: absolute; left: var(--x, 50%); top: var(--y, 50%); transform: translate(-50%, -50%); }
+.evidence-store { width: 11px; height: 11px; border: 2px solid white; border-radius: 50%; background: #132f48; z-index: 1; }
+.evidence-cell { width: 8px; height: 8px; background: #176bb9; opacity: var(--strength); }
+.evidence-rival { width: 9px; height: 9px; border: 1px solid white; border-radius: 50%; background: #a85b13; z-index: 1; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 th, td { padding: 9px 13px; border-top: 1px solid var(--line); }
@@ -220,6 +249,7 @@ pre { clear: both; padding: 12px; background: #f4f7fa; overflow: auto; max-heigh
 
 @media (max-width: 650px) {
   .map-context-layout { grid-template-columns: minmax(0, 1fr); }
+  .review-rankings { grid-template-columns: minmax(0, 1fr); }
   .heading { align-items: flex-start; flex-wrap: wrap; }
   .summary { gap: 6px; }
   .summary article { padding: 8px; }

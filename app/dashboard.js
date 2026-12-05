@@ -1,12 +1,12 @@
 const page = document.querySelector("#page");
 const dialog = document.querySelector("#trace");
 const navigation = [...document.querySelectorAll("[data-page]")];
-const state = { page: "scan", store: "S05", filter: "all", area: "all", query: "" };
+const state = { page: "scan", store: "S05", scope: new Set(), filter: "all", area: "", format: "",
+  query: "", storeMenu: false, reviewLanguage: "" };
 const generated = typeof generatedSales !== "undefined" ? generatedSales : null;
 const threshold = generated?.threshold ?? 5;
 const source = generated?.source ?? preview.scanSource;
 const asOf = generated?.asOf ?? preview.asOf;
-const windowLabel = generated ? `latest ${generated.windowWeeks} weeks` : "latest four weeks";
 const calendar = typeof calendarData !== "undefined" ? calendarData : { events: [] };
 const calendarEvents = calendar.events ?? [];
 const eventYears = [...new Set(calendarEvents.flatMap(({ start_date, end_date }) => {
@@ -47,7 +47,7 @@ const formatIcons = new Map([
   ["retail park", { shape: "hexagon", label: "Retail park" }],
   ["standalone", { shape: "circle", label: "Standalone" }],
 ]);
-const sales = generated?.stores ?? preview.stores.map(([id, area, change], index) => {
+const baseSales = generated?.stores ?? preview.stores.map(([id, area, change], index) => {
   const prior = preview.priorYearSales[index];
   const current = Math.round(prior * (1 + change / 100));
   const storeIndex = Number(id.slice(1)) - 1;
@@ -58,42 +58,119 @@ const sales = generated?.stores ?? preview.stores.map(([id, area, change], index
     change: (current - prior) / prior * 100,
     flagged: Math.abs(current - prior) * 100 > prior * threshold };
 });
-const areas = [...new Set(sales.map(({ area }) => area))];
-if (!sales.some(({ id }) => id === state.store)) state.store = sales[0].id;
+const areas = [...new Set(baseSales.map(({ area }) => area))];
+const storeFormat = ({ store_format }) => store_format?.trim().toLowerCase() || "unavailable";
+const formatLabel = (format) => formatIcons.get(format)?.label ?? (format === "unavailable" ? "Unspecified" : format);
+const storeFormats = [...new Set(baseSales.map(storeFormat))].sort();
+if (!baseSales.some(({ id }) => id === state.store)) state.store = baseSales[0].id;
 let mapResize;
+const addDays = (day, days) => new Date(Date.parse(day) + days * 86400000).toISOString().slice(0, 10);
+const [reportYear, reportWeek] = asOf.split("-W").map(Number);
+const january4 = `${reportYear}-01-04`;
+const reportMonday = addDays(january4, (reportWeek - 1) * 7 - (new Date(january4).getUTCDay() + 6) % 7);
+const defaultEnding = addDays(reportMonday, 6);
+const weeklyDates = Array.from({ length: generated?.windowWeeks ?? 4 },
+  (_, index) => addDays(reportMonday, (index - ((generated?.windowWeeks ?? 4) - 1)) * 7));
+const datePeriods = generated?.periods?.length ? generated.periods : [{ ending: defaultEnding, recent: weeklyDates }];
+const availableWeeks = [...new Set(datePeriods.flatMap(({ recent }) => recent))].sort();
+const priorByWeek = new Map(datePeriods.flatMap(({ recent, prior }) =>
+  recent.map((day, index) => [day, prior?.[index] ?? null])));
+let rangeStart = availableWeeks.indexOf(weeklyDates[0]);
+let rangeEnd = availableWeeks.indexOf(reportMonday);
+if (rangeStart < 0) rangeStart = Math.max(0, availableWeeks.length - weeklyDates.length);
+if (rangeEnd < 0) rangeEnd = availableWeeks.length - 1;
+function selectedPeriod() {
+  const recent = availableWeeks.slice(rangeStart, rangeEnd + 1);
+  return { ending: addDays(recent[recent.length - 1], 6), recent, prior: recent.map((day) => priorByWeek.get(day)) };
+}
+let period = selectedPeriod();
+let sales = baseSales;
+const defaultPeriod = () => period.ending === defaultEnding && period.recent[0] === weeklyDates[0];
 
-function totals(stores) {
-  const prior = stores.reduce((sum, store) => sum + store.prior, 0);
-  const current = stores.reduce((sum, store) => sum + store.current, 0);
-  return { prior, current, change: (current - prior) / prior * 100, flagged: stores.filter((store) => store.flagged).length };
+function fixtureWeekSales(store) {
+  let current = store.current;
+  let prior = store.prior;
+  return [[0.24, 0.23], [0.26, 0.25], [0.25, 0.27], [0, 0]].map(([nowShare, lastShare]) => {
+    const row = { current: nowShare ? Math.round(store.current * nowShare) : current,
+      prior: lastShare ? Math.round(store.prior * lastShare) : prior };
+    current -= row.current;
+    prior -= row.prior;
+    return row;
+  });
 }
 
-const overall = totals(sales);
-const overallWeeks = generated ? generated.weeks : [
-  { week: 41, current: Math.round(overall.current * 0.24), prior: Math.round(overall.prior * 0.23) },
-  { week: 42, current: Math.round(overall.current * 0.26), prior: Math.round(overall.prior * 0.25) },
-  { week: 43, current: Math.round(overall.current * 0.25), prior: Math.round(overall.prior * 0.27) },
-];
-if (!generated) {
-  overallWeeks.push({
-    week: 44,
-    current: overall.current - overallWeeks.reduce((sum, row) => sum + row.current, 0),
-    prior: overall.prior - overallWeeks.reduce((sum, row) => sum + row.prior, 0),
+function salesForPeriod() {
+  if (!generated || !defaultPeriod()) {
+    return baseSales.map((store) => {
+      const fixture = generated ? null : fixtureWeekSales(store);
+      const recent = period.recent.map((day) => generated ? store.history[day] ?? null :
+        fixture[weeklyDates.indexOf(day)].current * 100);
+      const prior = period.recent.map((day, index) => generated ? store.history[period.prior[index]] ?? null :
+        fixture[weeklyDates.indexOf(day)].prior * 100);
+      const currentTotal = recent.reduce((sum, amount) => sum + (amount ?? 0), 0);
+      const priorTotal = prior.reduce((sum, amount) => sum + (amount ?? 0), 0);
+      const comparable = priorTotal > 0 && recent.every((amount) => amount !== null) &&
+        prior.every((amount) => amount !== null) && (!generated || !store.opened || store.opened <= period.prior[0]);
+      return {
+        ...store, current: currentTotal / 100, prior: comparable ? priorTotal / 100 : null,
+        change: comparable ? (currentTotal - priorTotal) / priorTotal * 100 : null,
+        flagged: comparable ? Math.abs(currentTotal - priorTotal) * 100 > priorTotal * threshold : null,
+        weeks: recent.map((amount, index) => ({
+          current: (amount ?? 0) / 100, prior: comparable ? prior[index] / 100 : null,
+        })),
+      };
+    });
+  }
+  return baseSales;
+}
+
+function matchesStoreFilters(store) {
+  return (!state.area || store.area === state.area) && (!state.format || storeFormat(store) === state.format);
+}
+
+function scopedSales() {
+  return sales.filter((store) => matchesStoreFilters(store) && (!state.scope.size || state.scope.has(store.id)));
+}
+
+function totals(stores) {
+  const comparable = stores.filter((store) => store.prior !== null);
+  const prior = comparable.reduce((sum, store) => sum + store.prior, 0);
+  const matchedCurrent = comparable.reduce((sum, store) => sum + store.current, 0);
+  const current = stores.reduce((sum, store) => sum + store.current, 0);
+  return { prior, current, change: prior ? (matchedCurrent - prior) / prior * 100 : null,
+    comparable: comparable.length, flagged: stores.filter((store) => store.flagged).length };
+}
+
+function trendRows() {
+  const scope = scopedSales();
+  if (generated && scope.length === sales.length && defaultPeriod()) return generated.weeks;
+  return period.recent.map((_, index) => {
+      const current = scope.reduce((sum, store) => sum + store.weeks[index].current, 0);
+      const previous = scope.map((store) => {
+        if (!generated || scope.length < sales.length) return store.weeks[index].prior;
+        const cents = store.history[period.prior[index]];
+        return cents === undefined ? null : cents / 100;
+      }).filter((value) => value !== null);
+      return { current, prior: previous.length ? previous.reduce((sum, value) => sum + value, 0) : null };
   });
 }
 
 const html = (value) => String(value).replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[char]);
-const percent = (value) => `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value).toFixed(1)}%`;
+const percent = (value) => value == null ? "—" : `${value < 0 ? "−" : value > 0 ? "+" : ""}${Math.abs(value).toFixed(1)}%`;
 const range = (low, high) => `${percent(low)} to ${percent(high)}`;
 const trace = (id, label) => `<button class="trace-link" data-trace="${id}">${html(label)}</button>`;
-const status = (flag) => flag ? '<span class="pill amber">● Flagged</span>' : '<span class="pill neutral">No flag</span>';
+const status = (flag) => flag ? '<span class="pill amber">● Flagged</span>'
+  : `<span class="pill neutral">${flag === null ? "YoY unavailable" : "No flag"}</span>`;
 const heading = (title, description, extra = "") => `<div class="heading"><div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;
+const weekEnding = (index) => openingDate(addDays(period.recent[index], 6));
+const historicalEvidence = () => generated && !defaultPeriod();
 
 function storeLocations() {
-  const located = sales.filter(({ lat, lon }) => Number.isFinite(lat) && Number.isFinite(lon));
-  const missing = sales.length - located.length;
+  const mappedStores = sales.filter(matchesStoreFilters);
+  const located = mappedStores.filter(({ lat, lon }) => Number.isFinite(lat) && Number.isFinite(lon));
+  const missing = mappedStores.length - located.length;
   const west = Math.min(...located.map(({ lon }) => lon));
   const east = Math.max(...located.map(({ lon }) => lon));
   const south = Math.min(...located.map(({ lat }) => lat));
@@ -107,34 +184,34 @@ function storeLocations() {
     const size = size_band || "Unavailable";
     const yoy = percent(change);
     const openedLabel = openingDate(opened);
-    const label = `${name || id}, size band ${size}, ${format.label}, opened ${openedLabel}, YoY change ${yoy}, ${flagged ? "flagged" : "no flag"}`;
+    const flagLabel = flagged === null ? "YoY unavailable" : flagged ? "Flagged" : "No flag";
+    const label = `${name || id}, size band ${size}, ${format.label}, opened ${openedLabel}, YoY change ${yoy}, ${flagLabel}`;
     const x = position(lon, west, east);
     const y = 100 - position(lat, south, north);
     const alignment = x < 30 ? " tooltip-start" : x > 70 ? " tooltip-end" : "";
-    const marker = flagged ? "button" : "span";
-    return `<${marker} class="store-marker${flagged ? " flagged" : ""}${alignment}${y < 35 ? " tooltip-below" : ""}" ${flagged
-      ? `type="button" data-store="${html(id)}"`
-      : 'role="img" tabindex="0"'} aria-label="${html(label)}"
+    return `<button class="store-marker${flagged ? " flagged" : flagged === null ? " unavailable" : ""}${alignment}${y < 35 ? " tooltip-below" : ""}"
+      type="button" data-scope="${html(id)}" aria-pressed="${state.scope.has(id)}" aria-label="${html(label)}"
       data-lat="${lat}" data-lon="${lon}" style="--x:${x}%;--y:${y}%">
       <span class="map-icon icon-${format.shape}" aria-hidden="true"></span>
       <span class="store-map-label" aria-hidden="true"><strong>${html(name || id)}</strong>
         <span>Size band ${html(size)} · ${html(format.label)}</span>
         <span>Opened ${openedLabel}</span>
-        <span>YoY change <b>${yoy}</b></span></span></${marker}>`;
+        <span>YoY change <b>${yoy}</b></span></span></button>`;
   }).join("");
   const formatLegend = [...displayedFormats].map(([shape, label]) =>
     `<span><i class="map-icon icon-${shape}" aria-hidden="true"></i> ${html(label)}</span>`).join("");
   return `<section class="panel location-panel" aria-labelledby="location-title">
     <div class="panel-heading"><div><h2 id="location-title">Store locations</h2>
     <p>Greater Kuala Lumpur · ${generated ? "Store coordinates" : "Illustrative locations"}</p></div>
-    <div class="location-legend"><span><i class="legend-flagged"></i> Flagged</span><span><i></i> No flag</span></div></div>
+    <div class="location-legend"><span><i class="legend-flagged"></i> Flagged</span><span><i></i> No flag</span>
+      ${sales.some(({ flagged }) => flagged === null) ? '<span><i class="legend-unavailable"></i> YoY unavailable</span>' : ""}</div></div>
     <div class="location-plot" aria-label="Store location map">
       <div class="map-tiles" aria-hidden="true"></div>
       <span class="map-north" aria-hidden="true">↑ N</span>${markers}
       <a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
     </div>
     ${formatLegend ? `<div class="location-legend format-legend" aria-label="Store format legend">${formatLegend}</div>` : ""}
-    <p class="location-caption">${missing ? `${missing} ${missing === 1 ? "store has" : "stores have"} no mapped coordinates.` : "Select a red marker to open store details."}</p>
+    <p class="location-caption">${missing ? `${missing} ${missing === 1 ? "store has" : "stores have"} no mapped coordinates. ` : ""}Select a marker to filter the overview.</p>
   </section>`;
 }
 
@@ -198,31 +275,33 @@ function mountStoreMap() {
 }
 
 function overviewFindings() {
-  const store = sales.find(({ id }) => id === state.store);
+  const scope = scopedSales();
+  const store = scope.length === 1 ? scope[0] : null;
   return `<section class="overview-findings" aria-labelledby="overview-findings-title">
-      <div class="findings-heading"><h2 id="overview-findings-title">Store findings</h2>
-        <label class="sr-only" for="findings-store">Store for findings</label>
-        <select id="findings-store">${sales.map(({ id, name }) =>
-          `<option value="${html(id)}"${id === store.id ? " selected" : ""}>${html(name || id)}</option>`).join("")}</select>
-      </div>
-      ${generated ? '<section class="panel detail"><p>Findings require a reviewed run log for this world.</p></section>' :
+      <h2 class="section-heading" id="overview-findings-title">Store findings</h2>
+      ${!store ? '<section class="panel detail"><p>Select one store to see its findings.</p></section>' :
+        historicalEvidence() ? '<section class="panel detail"><p>Findings and evidence are available for the latest reporting period.</p></section>' :
+        generated ? `<section class="panel detail"><p>Findings require a reviewed run log for this world.</p>
+        <button class="button" data-store="${html(store.id)}">View store evidence</button></section>` :
         `<p class="findings-source">Synthetic replay fixture</p><div class="findings-cards">${findings()}</div>`}
+      ${customerReviews(scope)}
     </section>`;
 }
 
 function areaPerformance() {
   return `<section aria-labelledby="areas-heading">
     <h2 class="section-heading" id="areas-heading">Area performance</h2>
-    <div class="area-summary">${areas.map((area) => {
-      const group = sales.filter((store) => store.area === area);
+    <div class="area-summary">${areas.filter((area) => !state.area || state.area === area).map((area) => {
+      const group = sales.filter((store) => store.area === area && matchesStoreFilters(store));
       const total = totals(group);
-      return `<article><div><h3>${html(area)}</h3><small>${money.format(total.current)} vs. ${money.format(total.prior)} last year</small></div>
-        <div class="area-change"><strong class="${total.change < 0 ? "negative" : "teal-text"}">${percent(total.change)}</strong><small>${total.flagged} of ${group.length} stores flagged</small></div></article>`;
+      return `<article><div><h3>${html(area)}</h3><small>${money.format(total.current)} current sales</small></div>
+        <div class="area-change"><strong class="${total.change < 0 ? "negative" : "teal-text"}">${percent(total.change)}</strong><small>${total.flagged} of ${total.comparable} comparable stores flagged</small></div></article>`;
     }).join("")}</div>
   </section>`;
 }
 
 function overallTrend() {
+  const rows = trendRows();
   return `<section class="panel detail overall-trend" aria-labelledby="overall-trend-title">
     <h3 id="overall-trend-title">Weekly in-store sales</h3>
     ${generated ? "" : "<p>Illustrative weekly breakdown of the fixture totals.</p>"}
@@ -230,66 +309,146 @@ function overallTrend() {
     <div class="overall-chart-scroll"><canvas id="overall-trend" width="960" height="250" role="img"
       aria-label="Weekly in-store sales in ringgit, comparing the current period with the same weeks last year."></canvas></div>
     <details><summary>Weekly sales values</summary>
-      <table><thead><tr><th scope="col">ISO week</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
-      <tbody>${overallWeeks.map(({ week, current, prior }) =>
-        `<tr><th scope="row">W${String(week).padStart(2, "0")}</th><td>${money.format(current)}</td><td>${money.format(prior)}</td></tr>`).join("")}</tbody></table>
+      <table><thead><tr><th scope="col">Week ending</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
+      <tbody>${rows.map(({ current, prior }, index) =>
+        `<tr><th scope="row">${weekEnding(index)}</th><td>${money.format(current)}</td><td>${prior === null ? "—" : money.format(prior)}</td></tr>`).join("")}</tbody></table>
     </details>
   </section>`;
 }
 
+function overviewFilters() {
+  const stores = baseSales.filter(matchesStoreFilters);
+  return `<div class="overview-filters">
+    <fieldset class="date-range"><legend>Date range</legend>
+      <label for="performance-start">From <output id="range-start-label">${openingDate(availableWeeks[rangeStart])}</output></label>
+      <input id="performance-start" type="range" min="0" max="${availableWeeks.length - 1}" value="${rangeStart}" aria-valuetext="${openingDate(availableWeeks[rangeStart])}">
+      <label for="performance-end">To <output id="range-end-label">${openingDate(period.ending)}</output></label>
+      <input id="performance-end" type="range" min="0" max="${availableWeeks.length - 1}" value="${rangeEnd}" aria-valuetext="${openingDate(period.ending)}">
+    </fieldset>
+    <details class="store-multiselect"${state.storeMenu ? " open" : ""}>
+      <summary id="performance-store">Stores · ${state.scope.size ? `${state.scope.size} selected` : "All stores"}</summary>
+      <div class="store-options"><button class="button" data-clear-stores>All stores</button>
+      ${stores.map(({ id, name }) => `<label><input type="checkbox" data-store-option="${html(id)}"${state.scope.has(id) ? " checked" : ""}> ${html(name || id)}</label>`).join("")}</div>
+    </details>
+    <label>Store format <select id="performance-format"><option value="">All formats</option>${storeFormats.map((format) =>
+      `<option value="${html(format)}"${state.format === format ? " selected" : ""}>${html(formatLabel(format))}</option>`).join("")}</select></label>
+    <label>Area <select id="performance-area"><option value="">All areas</option>${areas.map((area) =>
+      `<option value="${html(area)}"${state.area === area ? " selected" : ""}>${html(area)}</option>`).join("")}</select></label>
+  </div>`;
+}
+
 function scan() {
-  return `${heading("Store performance overview", `In-store sales for the ${windowLabel} vs. the same weeks last year.`, `<span class="week">As of ${html(asOf)}</span>`)}
+  const scope = scopedSales();
+  const overall = totals(scope);
+  const single = scope.length === 1 ? scope[0] : null;
+  const window = period.recent.length === 1 ? "selected week" : "selected weeks";
+  return `${heading("Store performance overview", `In-store sales for the ${window} vs. the same weeks last year.`)}
+    ${overviewFilters()}
     <div class="map-context-layout">${storeLocations()}<div class="overview-sidebar">${calendarPanel()}${areaPerformance()}</div></div>
     <section aria-labelledby="overall-heading">
-      <h2 class="section-heading" id="overall-heading">Overall performance</h2>
+      <h2 class="section-heading" id="overall-heading">${single ? `${html(single.name || single.id)} performance` : "Overall performance"}</h2>
       <div class="summary">
-        <article><span>Current sales</span><strong>${money.format(overall.current)}</strong><small>Last year · ${money.format(overall.prior)}</small></article>
-        <article><span>Year-over-year change</span><strong class="${overall.change < 0 ? "negative" : "teal-text"}">${percent(overall.change)}</strong><small>Based on total sales</small></article>
-        <article><span>Flagged stores</span><strong class="amber-text">${overall.flagged} of ${sales.length}</strong><small>Change greater than ${threshold}% in either direction</small></article>
+        <article><span>Current sales</span><strong>${money.format(overall.current)}</strong><small>${scope.length === 1 ? "Selected store" : `${scope.length} stores`}</small></article>
+        <article><span>Year-over-year change</span><strong class="${overall.change < 0 ? "negative" : "teal-text"}">${percent(overall.change)}</strong><small>Same stores open in both periods</small></article>
+        <article><span>${single ? "Flag status" : "Flagged stores"}</span>
+          <strong class="amber-text">${single ? single.flagged === null ? "Unavailable" : single.flagged ? "Flagged" : "No flag" : `${overall.flagged} of ${overall.comparable}`}</strong>
+          <small>Flagged when sales rise or fall by more than ${threshold}% vs. last year</small></article>
       </div>
       ${overallTrend()}
     </section>
     ${overviewFindings()}
     <section class="panel scan-panel">
-      <div class="panel-heading"><div><h2>Store performance</h2><p>Source · ${html(source)}</p></div><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search stores" aria-label="Search stores" value="${html(state.query)}"></label></div>
+      <div class="panel-heading"><h2>Store performance</h2><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search stores" aria-label="Search stores" value="${html(state.query)}"></label></div>
       <div class="filters" aria-label="Filter by flag status">
         ${[["all", "All stores"], ["flagged", "Flagged"], ["clear", "No flag"]].map(([id, label]) => `<button data-filter="${id}" aria-pressed="${state.filter === id}">${label}</button>`).join("")}
-        <select id="area-filter" aria-label="Filter by area"><option value="all">All areas</option>${areas.map((area) => `<option value="${html(area)}"${state.area === area ? " selected" : ""}>${html(area)}</option>`).join("")}</select>
       </div>
-      <div class="table-scroll"><table><thead><tr><th>Store</th><th>Area</th><th>Opening date</th><th>Current sales</th><th>Last year</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Store name</th><th>Store format</th><th>Area</th><th>Opening date</th><th>Current sales</th><th>Last year</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
       <div class="table-footer" id="table-count" aria-live="polite"></div>
     </section>`;
 }
 
 function renderRows() {
-  const rows = sales.filter(({ id, area, flagged }) =>
-    `${id} ${area}`.toLowerCase().includes(state.query.toLowerCase().trim()) &&
-    (state.area === "all" || state.area === area) &&
+  const scope = scopedSales();
+  const rows = scope.filter(({ id, name, area, flagged }) =>
+    `${id} ${name} ${area}`.toLowerCase().includes(state.query.toLowerCase().trim()) &&
     (state.filter === "all" || flagged === (state.filter === "flagged")));
-  document.querySelector("#store-rows").innerHTML = rows.map(({ id, area, opened, current, prior, change, flagged }) =>
-    `<tr><td><span class="store-label"><span class="store-icon" aria-hidden="true">▥</span>${html(id)}</span></td>
-    <td>${html(area)}</td><td class="opening-date">${opened ? openingDate(opened) : "—"}</td><td>${money.format(current)}</td><td>${money.format(prior)}</td>
+  document.querySelector("#store-rows").innerHTML = rows.map(({ id, name, area, opened, current, prior, change, flagged, store_format }) =>
+    `<tr><td><button class="store-label store-details-link" data-store="${html(id)}"><span class="store-icon" aria-hidden="true">▥</span>${html(name || id)}</button></td>
+    <td>${html(formatLabel(storeFormat({ store_format })))}</td><td>${html(area)}</td><td class="opening-date">${opened ? openingDate(opened) : "—"}</td><td>${money.format(current)}</td><td>${prior === null ? "—" : money.format(prior)}</td>
     <td><strong class="${change < 0 ? "negative" : "teal-text"}">${percent(change)}</strong></td>
-    <td>${flagged ? `<button class="pill amber flag-link" data-store="${html(id)}" aria-label="View flagged store ${html(id)}">Flagged ↗</button>` : status(false)}</td></tr>`
-  ).join("") || '<tr><td colspan="7">No stores match this search.</td></tr>';
-  document.querySelector("#table-count").textContent = `Showing ${rows.length} of ${sales.length} stores`;
+    <td>${flagged ? `<button class="pill amber flag-link" data-store="${html(id)}" aria-label="View flagged store ${html(id)}">Flagged ↗</button>` : status(flagged)}</td></tr>`
+  ).join("") || '<tr><td colspan="8">No stores match these filters.</td></tr>';
+  document.querySelector("#table-count").textContent = `Showing ${rows.length} of ${scope.length} stores`;
+}
+
+function customerReviews(stores) {
+  if (!stores.some((store) => store.reviews)) return "";
+  const reviews = stores.flatMap((store) => (store.reviews ?? []).map((review) => ({ ...review, store: store.name || store.id })))
+    .filter(({ date, language }) => date >= period.recent[0] && date <= period.ending &&
+      (!state.reviewLanguage || state.reviewLanguage === language));
+  const lists = [["Top 5", -1], ["Lowest 5", 1]].map(([title, direction]) => {
+    const ranked = [...reviews].sort((left, right) => direction * (left.rating - right.rating) ||
+      right.date.localeCompare(left.date)).slice(0, 5);
+    return `<div><h3>${title}</h3><ul class="reviews-list">${ranked.map(({ date, rating, language, text, store }) =>
+      `<li><small>${stores.length > 1 ? `${html(store)} · ` : ""}${openingDate(date)} · ${rating}/5 · ${language === "ms" ? "Malay" : "English"}</small>
+        <p lang="${html(language)}">${html(text)}</p></li>`).join("")}</ul></div>`;
+  }).join("");
+  return `<section class="panel detail"><div class="detail-header"><h2>Customer reviews</h2>
+    <label class="review-language">Language <select id="review-language">
+      <option value="">All languages</option><option value="en"${state.reviewLanguage === "en" ? " selected" : ""}>English</option>
+      <option value="ms"${state.reviewLanguage === "ms" ? " selected" : ""}>Malay</option>
+    </select></label></div>
+    ${reviews.length ? `<div class="review-rankings">${lists}</div>` : "<p>No reviews match the selected stores, date, and language.</p>"}</section>`;
+}
+
+function storeEvidence(store) {
+  const { online, competitors, stockouts, radius_km: radius } = store;
+  const cells = online?.cells ?? [];
+  const rivals = competitors ?? [];
+  const peakOrders = Math.max(1, ...cells.map(({ orders }) => orders));
+  const position = (east, north) => `--x:${50 + east / radius * 42}%;--y:${50 - north / radius * 42}%`;
+  const catchment = radius ? `<section class="panel detail"><h2>Store catchment</h2>
+    <p>${radius} km radius · ${online ? "Online cells assigned to the nearest eligible store" : "Nearby competitor openings"}</p>
+    <div class="evidence-map" role="img" aria-label="Store catchment. Blue cells show online orders, amber points show competitors.">
+      <span class="evidence-store" aria-hidden="true"></span>
+      ${cells.map(({ id, east, north, orders }) => `<span class="evidence-cell" style="${position(east, north)};--strength:${0.15 + 0.65 * orders / peakOrders}" title="${html(id)} · ${orders} orders"></span>`).join("")}
+      ${rivals.map(({ east, north, name }) => `<span class="evidence-rival" style="${position(east, north)}" title="${html(name)}"></span>`).join("")}
+    </div>
+    <p class="map-credit">© OpenStreetMap contributors · schematic catchment</p></section>` : "";
+  const onlinePanel = online ? `<section class="panel detail"><h2>Catchment online sales</h2>
+    <dl><dt>Current sales</dt><dd>${money.format(online.current_value)}</dd><dt>Orders</dt><dd>${online.current_orders.toLocaleString()}</dd>
+    <dt>Last year sales</dt><dd>${store.prior === null ? "—" : money.format(online.prior_value)}</dd>
+    <dt>Last year orders</dt><dd>${store.prior === null ? "—" : online.prior_orders.toLocaleString()}</dd></dl></section>` : "";
+  const rivalPanel = competitors ? `<section class="panel detail"><h2>Nearby competitor openings</h2>
+    ${rivals.length ? `<ul class="reviews-list">${rivals.map(({ name, opened, open_week, distance_km, category }) =>
+      `<li><strong>${html(name)}</strong><p>${opened ? openingDate(opened) : html(open_week)} · ${distance_km.toFixed(1)} km${category ? ` · ${html(category)}` : ""}</p></li>`).join("")}</ul>` :
+      "<p>No competitor openings in this catchment.</p>"}</section>` : "";
+  const stockPanel = stockouts ? `<section class="panel detail"><h2>Out-of-stock days</h2>
+    <table><thead><tr><th scope="col">Category</th><th scope="col">Current</th><th scope="col">Last year</th></tr></thead>
+    <tbody>${stockouts.map(({ category, current, prior }) =>
+      `<tr><th scope="row">${html(category)}</th><td>${current}</td><td>${store.prior === null ? "—" : prior}</td></tr>`).join("")}</tbody></table></section>` : "";
+  return `${catchment ? `<div class="split">${catchment}<div>${onlinePanel}${rivalPanel}</div></div>` : ""}
+    ${stockPanel}`;
 }
 
 function storeOverview() {
-  const { id, area, opened, prior, current, change, flagged, weeks } = sales.find(({ id }) => id === state.store);
-  const overview = `${heading(`Store ${html(id.startsWith("S") ? id.slice(1) : id)}`, html(area), '<button class="button" data-go="scan">← Performance overview</button>')}
+  const store = sales.find(({ id }) => id === state.store);
+  const { id, area, opened, prior, current, change, flagged, weeks } = store;
+  const overview = `${heading(html(store.name || id), html(area), '<button class="button" data-go="scan">← Performance overview</button>')}
     <section class="panel detail"><div class="detail-header"><h2>Year-over-year sales</h2>${status(flagged)}</div>
-      <p>Same ISO weeks · as of ${html(asOf)}</p>
+      <p>Reporting period ending ${openingDate(period.ending)}</p>
       <dl><dt>Opening date</dt><dd>${openingDate(opened)}</dd>
-      <dt>Current sales</dt><dd>${trace("scan", money.format(current))}</dd><dt>Last year</dt><dd>${trace("scan", money.format(prior))}</dd>
+      <dt>Current sales</dt><dd>${trace("scan", money.format(current))}</dd><dt>Last year</dt><dd>${prior === null ? "Unavailable" : trace("scan", money.format(prior))}</dd>
       <dt>Change</dt><dd>${trace("scan", percent(change))}</dd></dl></section>`;
   if (generated) {
     return `${overview}
-      <section class="panel detail"><h2>Weekly sales comparison</h2><p>Source · ${html(source)}</p>
-      <table><thead><tr><th scope="col">ISO week</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
-      <tbody>${weeks.map(({ week, current, prior }) => `<tr><th scope="row">W${String(week).padStart(2, "0")}</th>
-        <td>${trace("scan", money.format(current))}</td><td>${trace("scan", money.format(prior))}</td></tr>`).join("")}</tbody></table></section>
-      <section class="panel detail"><h2>Findings</h2><p>Investigation findings require a run log for this world.</p></section>`;
+      <section class="panel detail"><h2>Weekly sales comparison</h2>
+      <table><thead><tr><th scope="col">Week ending</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
+      <tbody>${weeks.map(({ current, prior }, index) => `<tr><th scope="row">${weekEnding(index)}</th>
+        <td>${trace("scan", money.format(current))}</td><td>${prior === null ? "—" : trace("scan", money.format(prior))}</td></tr>`).join("")}</tbody></table></section>
+      ${historicalEvidence() ? '<section class="panel detail"><p>Catchment sales and stockouts are available for the latest reporting period.</p></section>' : storeEvidence(store)}
+      ${customerReviews([store])}
+      <section class="panel detail"><h2>Findings</h2><p>Investigation findings require a reviewed run log for this world.</p></section>`;
   }
   const [, , , gap, low, high, , result] = preview.stores.find(([storeId]) => storeId === id);
   const content = state.store === "S05" ? `
@@ -382,7 +541,8 @@ function renderEvents() {
 function drawOverallTrend() {
   const chart = document.querySelector("#overall-trend");
   const ctx = chart.getContext("2d");
-  const values = overallWeeks.flatMap(({ current, prior }) => [current, prior]);
+  const rows = trendRows();
+  const values = rows.flatMap(({ current, prior }) => [current, prior]).filter((value) => value !== null);
   const maxValue = Math.max(...values);
   const minValue = Math.min(...values);
   const padding = Math.max((maxValue - minValue) * 0.15, maxValue * 0.03, 1);
@@ -392,7 +552,7 @@ function drawOverallTrend() {
   const low = Math.max(0, Math.floor((minValue - padding) / step) * step);
   const high = Math.ceil((maxValue + padding) / step) * step;
   const frame = { left: 95, right: chart.width - 34, top: 20, bottom: chart.height - 38 };
-  const x = (index) => frame.left + (index + 0.5) * (frame.right - frame.left) / overallWeeks.length;
+  const x = (index) => frame.left + (index + 0.5) * (frame.right - frame.left) / rows.length;
   const y = (value) => frame.bottom - (value - low) / (high - low) * (frame.bottom - frame.top);
   const compact = new Intl.NumberFormat("en-MY", { notation: "compact", maximumFractionDigits: 2 });
 
@@ -411,8 +571,8 @@ function drawOverallTrend() {
     ctx.stroke();
   }
   ctx.textAlign = "center";
-  overallWeeks.forEach(({ week }, index) => {
-    ctx.fillText(`W${String(week).padStart(2, "0")}`, x(index), frame.bottom + 19);
+  rows.forEach((_, index) => {
+    ctx.fillText(weekEnding(index), x(index), frame.bottom + 19);
   });
   for (const [key, color] of [["prior", "#617c9b"], ["current", "#086e63"]]) {
     ctx.strokeStyle = color;
@@ -420,10 +580,15 @@ function drawOverallTrend() {
     ctx.lineWidth = 3;
     ctx.setLineDash(key === "prior" ? [6, 4] : []);
     ctx.beginPath();
-    overallWeeks.forEach((row, index) => index ? ctx.lineTo(x(index), y(row[key])) : ctx.moveTo(x(index), y(row[key])));
+    rows.forEach((row, index) => {
+      if (row[key] === null) return;
+      if (index && rows[index - 1][key] !== null) ctx.lineTo(x(index), y(row[key]));
+      else ctx.moveTo(x(index), y(row[key]));
+    });
     ctx.stroke();
     ctx.setLineDash([]);
-    overallWeeks.forEach((row, index) => {
+    rows.forEach((row, index) => {
+      if (row[key] === null) return;
       ctx.beginPath();
       ctx.arc(x(index), y(row[key]), 4, 0, Math.PI * 2);
       ctx.fill();
@@ -499,19 +664,14 @@ function drawMap() {
 
 function render() {
   mapResize?.disconnect();
+  sales = salesForPeriod();
+  const scope = scopedSales();
+  if (state.page === "scan" && scope.length === 1) state.store = scope[0].id;
   const active = navigation.find((button) => button.dataset.page === state.page);
   for (const button of navigation) {
     if (button.dataset.page === "store") button.hidden = state.page !== "store";
     if (button === active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
-  }
-  if (generated) {
-    document.querySelector("#run").textContent = `GENERATED SALES · ${asOf}`;
-  } else {
-    const recorded = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Kuala_Lumpur", dateStyle: "medium", timeStyle: "short",
-    }).format(new Date(preview.run.started_at));
-    document.querySelector("#run").textContent = `REPLAY FIXTURE · ${preview.run.run_id} · ${recorded} MYT`;
   }
   const screens = { scan, store: storeOverview, score: scorecard };
   page.innerHTML = screens[state.page]();
@@ -527,11 +687,27 @@ function render() {
   }
 }
 
+function filterStore(id, keepMenu = false) {
+  if (!id) state.scope.clear();
+  else if (state.scope.has(id)) state.scope.delete(id);
+  else state.scope.add(id);
+  state.storeMenu = keepMenu;
+  state.query = "";
+  state.filter = "all";
+  render();
+  const focusTarget = keepMenu && id ? `[data-store-option="${CSS.escape(id)}"]` : "#performance-store";
+  page.querySelector(focusTarget)?.focus({ preventScroll: true });
+}
+
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { page: destination, store, filter, trace: callId, go } = button.dataset;
-  if (destination || go || store) {
+  const { page: destination, store, scope, filter, trace: callId, go, clearStores } = button.dataset;
+  if (scope) {
+    filterStore(scope);
+  } else if (clearStores !== undefined) {
+    filterStore("", true);
+  } else if (destination || go || store) {
     if (store) state.store = store;
     state.page = destination || go || "store";
     render();
@@ -546,7 +722,8 @@ document.addEventListener("click", (event) => {
     renderRows();
   } else if (callId) {
     const entry = callId === "scan"
-      ? { source, asOf, threshold, sales: sales.find(({ id }) => id === state.store),
+      ? { source, periodEnding: period.ending, threshold,
+          sales: sales.find(({ id }) => id === state.store),
           peerComparison: generated ? undefined : preview.stores.find(([id]) => id === state.store) }
       : preview.calls[callId];
     const output = document.createElement("pre");
@@ -560,17 +737,39 @@ page.addEventListener("input", (event) => {
   if (event.target.id === "search") {
     state.query = event.target.value;
     renderRows();
+  } else if (event.target.id === "performance-start" || event.target.id === "performance-end") {
+    const isStart = event.target.id === "performance-start";
+    const index = isStart ? Math.min(Number(event.target.value), rangeEnd) : Math.max(Number(event.target.value), rangeStart);
+    const date = isStart ? availableWeeks[index] : addDays(availableWeeks[index], 6);
+    const label = openingDate(date);
+    event.target.value = index;
+    event.target.setAttribute("aria-valuetext", label);
+    page.querySelector(isStart ? "#range-start-label" : "#range-end-label").textContent = label;
   }
 });
 
 page.addEventListener("change", (event) => {
-  if (event.target.id === "findings-store") {
-    state.store = event.target.value;
+  if (event.target.dataset?.storeOption) {
+    filterStore(event.target.dataset.storeOption, true);
+  } else if (event.target.id === "performance-start" || event.target.id === "performance-end") {
+    const id = event.target.id;
+    const index = Number(event.target.value);
+    if (id === "performance-start") rangeStart = Math.min(index, rangeEnd);
+    else rangeEnd = Math.max(index, rangeStart);
+    period = selectedPeriod();
+    if (eventYears.includes(period.ending.slice(0, 4))) calendarYear = period.ending.slice(0, 4);
     render();
-    page.querySelector("#findings-store").focus();
-  } else if (event.target.id === "area-filter") {
-    state.area = event.target.value;
-    renderRows();
+    page.querySelector(`#${id}`).focus({ preventScroll: true });
+  } else if (event.target.id === "performance-area" || event.target.id === "performance-format") {
+    const id = event.target.id;
+    state[id === "performance-area" ? "area" : "format"] = event.target.value;
+    state.scope = new Set(baseSales.filter(matchesStoreFilters).map(({ id }) => id).filter((id) => state.scope.has(id)));
+    render();
+    page.querySelector(`#${id}`).focus({ preventScroll: true });
+  } else if (event.target.id === "review-language") {
+    state.reviewLanguage = event.target.value;
+    render();
+    page.querySelector("#review-language").focus({ preventScroll: true });
   } else if (event.target.id === "calendar-year") {
     calendarYear = event.target.value;
     renderEvents();

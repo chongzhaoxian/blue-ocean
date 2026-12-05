@@ -32,11 +32,14 @@ def load_calendar(path: Path) -> dict:
     }
 
 
-def dashboard_calendar() -> dict:
-    use_snapshot = not CALENDAR_FILE.is_file()
+def dashboard_calendar(export_file: Path | None = None) -> dict:
+    source = export_file if export_file is not None and export_file.is_file() else CALENDAR_FILE
+    use_snapshot = not source.is_file()
     try:
-        data = load_calendar(PREVIEW_FILE if use_snapshot else CALENDAR_FILE)
+        data = load_calendar(PREVIEW_FILE if use_snapshot else source)
     except (OSError, ValueError) as error:
         return {"error": f"Could not load calendar events: {error}"}
+    if source != CALENDAR_FILE:
+        data["source"] = source.name
     data["snapshot"] = use_snapshot
     return data

@@ -4,7 +4,7 @@ import duckdb
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app.sales_data import load_sales
+from app.sales_data import load_exports, load_sales
 from config import constants
 
 
@@ -23,6 +23,13 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert "<style>" in html
     assert 'href="styles.css"' not in html
     assert "<script defer src=" not in html
+    assert "Business Intelligent Dashboard" in html
+    assert "SYNTHETIC PREVIEW" not in html
+    assert 'id="performance-start" type="range"' in html
+    assert 'id="performance-end" type="range"' in html
+    assert 'id="performance-store"' in html
+    assert 'id="performance-format"' in html and 'id="performance-area"' in html
+    assert 'id="review-language"' in html
     assert html.index("const preview =") < html.index("function storeOverview(")
     assert "Store findings" in html
     assert "Approve test plan" not in html
@@ -66,6 +73,9 @@ def test_generated_sales_match_iso_weeks_and_remove_copies(sales_world):
     assert flagged["opened"] == "2023-03-11"
     assert data["weeks"][-1] == {"week": 44, "current": 199, "prior": 200}
     assert sum(week["current"] for week in data["weeks"]) == 796
+    assert data["periods"][0]["ending"] == "2026-11-01"
+    assert data["periods"][0]["prior"][-1] == "2025-10-27"
+    assert flagged["history"]["2026-10-26"] == 9400
     assert (flagged["name"], flagged["size_band"], flagged["store_format"]) == (
         "Store 05", "M", "retail park",
     )
@@ -89,6 +99,55 @@ def test_missing_comparison_week_is_reported(sales_world):
         database.execute("DELETE FROM syn_sales WHERE week_start = '2025-10-06' AND store_id = 'S05'")
     with pytest.raises(ValueError, match="S05.*2025-W41"):
         load_sales(sales_world)
+
+
+def test_new_store_has_no_comparable_sales(sales_world):
+    with duckdb.connect(str(sales_world)) as database:
+        database.execute("UPDATE syn_stores SET opened = '2026-10-14' WHERE store_id = 'S05'")
+        database.execute("DELETE FROM syn_sales WHERE store_id = 'S05' AND week_start < '2026-10-12'")
+    new_store = load_sales(sales_world)["stores"][1]
+    assert new_store["current"] == 282
+    assert new_store["prior"] is None
+    assert new_store["change"] is None
+    assert new_store["flagged"] is None
+
+
+def test_generator_csvs_and_evidence_reach_streamlit(tmp_path, monkeypatch):
+    files = {
+        "syn_stores.csv": (
+            "store_id,area_type,lat,lon,name,opened\n"
+            "S01,city centre,3.14,101.69,Store 01,2023-01-14\n"
+        ),
+        "online/syn_delivery_cells.csv": "cell_id,lat,lon\nnear,3.14,101.69\nfar,4.14,102.69\n",
+        "online/syn_online.csv": "cell_id,week_start,orders,value_rm\nnear,2026-10-26,12,120\nfar,2026-10-26,99,990\n",
+        "stock/syn_stock.csv": "store_id,week_start,category,out_of_stock_days\nS01,2026-10-26,A,2\n",
+        "competitors/syn_competitors.csv": "competitor_id,name,lat,lon,opening_date,category\nC01,Rival A,3.15,101.69,2026-07-11,Fashion\n",
+        "reviews/syn_reviews.csv": "review_id,store_id,review_date,rating,language,text\nR01,S01,2026-10-25,2,en,Size unavailable\n",
+    }
+    for relative, content in files.items():
+        path = tmp_path / relative
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    dates = ["2025-10-06", "2025-10-13", "2025-10-20", "2025-10-27",
+             "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"]
+    (tmp_path / "syn_sales_daily.csv").write_text(
+        "store_id,date,category,units,value_rm\n" + "".join(f"S01,{day},A,1,100\n" for day in dates),
+        encoding="utf-8",
+    )
+    store = load_exports(tmp_path)["stores"][0]
+    assert store["current"] == 400
+    assert store["online"]["current_value"] == 120
+    assert [cell["id"] for cell in store["online"]["cells"]] == ["near"]
+    assert store["stockouts"] == [{"category": "A", "current": 2.0, "prior": 0.0}]
+    assert store["competitors"][0]["open_week"] == "2026-W28"
+    assert store["reviews"][0]["text"] == "Size unavailable"
+
+    monkeypatch.setenv("BO_SALES_EXPORTS", str(tmp_path))
+    monkeypatch.delenv("BO_SALES_DB", raising=False)
+    repo = Path(__file__).resolve().parents[2]
+    app = AppTest.from_file(str(repo / "app" / "main.py")).run()
+    assert not app.exception
+    assert 'Size unavailable' in app.get("iframe")[0].proto.srcdoc
 
 
 def test_map_can_use_store_master_when_the_world_omits_format(sales_world, tmp_path):

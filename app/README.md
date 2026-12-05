@@ -9,15 +9,38 @@ uv run --locked streamlit run app/main.py
 
 Streamlit loads the dashboard from `index.html`, `styles.css`, and `dashboard.js`. Opening `index.html` directly runs the synthetic fixture.
 
-## Generated in-store sales
+## Generated dashboard data
 
-Run the generator on the branch that contains it. When its output is in `$BO_DATA_DIR/worlds/world_1.duckdb` (or `~/blue-ocean-data/worlds/world_1.duckdb` by default), the app loads that DuckDB automatically. To choose a different generated DuckDB, set its path before starting Streamlit:
+Point Streamlit at the directory containing the generator exports:
+
+```powershell
+$env:BO_SALES_EXPORTS = 'C:\path\to\dashboard-data'
+.\.venv\Scripts\python.exe -m streamlit run app/main.py
+```
+
+The app expects these paths relative to that directory:
+
+| File | Dashboard use |
+| --- | --- |
+| `syn_sales_daily.csv` | Required. Weekly sales, year-over-year comparisons, and flags |
+| `syn_stores.csv` | Required unless the repo's generator roster is present or `BO_STORE_MASTER` points to it. Areas, locations, and opening dates |
+| `online/syn_online.csv`, `online/syn_delivery_cells.csv` | Weekly catchment online sales and cells |
+| `competitors/syn_competitors.csv` | Nearby competitors, distances, and opening dates |
+| `stock/syn_stock.csv` | Out-of-stock days by category |
+| `reviews/syn_reviews.csv` | Five highest- and lowest-rated reviews across the selected stores, dates, and language |
+| `calendar_events.csv` | Optional calendar override for the same export |
+
+The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Date range** sliders select reporting weeks and compare them with the same weeks last year. Use the store multi-select, map markers, format, and area to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year flag. Open store details from the table to see the latest reporting period’s generated evidence.
+
+### DuckDB worlds
+
+When no export directory is specified, the app can read `$BO_DATA_DIR/worlds/world_1.duckdb` (or `~/blue-ocean-data/worlds/world_1.duckdb` by default). To choose a different world, set its path before starting Streamlit:
 
 ```powershell
 $env:BO_SALES_DB = 'C:\path\to\world_1.duckdb'
 ```
 
-The app reads `syn_sales(store_id, week_start, category, value_rm)` and `syn_stores(store_id, area_type)` without modifying the file. It compares the reporting window with the same ISO weeks last year and shows weekly sales in flagged-store details. Generated sales mode requires reviewed run logs for findings and test proposals. When the default world is unavailable, Streamlit opens the labelled replay fixture.
+The app opens the selected database read-only. It reads `syn_sales` and `syn_stores`, plus the evidence tables when present. With no default DuckDB, it checks the default world directory for CSV exports and then opens the labeled replay fixture if the exports are unavailable. Generated observations appear as store evidence. Investigation findings require reviewed run logs.
 
 ## Calendar events
 
