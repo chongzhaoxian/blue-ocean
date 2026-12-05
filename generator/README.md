@@ -2,7 +2,7 @@ Public-data loaders and the synthetic world generator. Role A owns this director
 
 ## Rebuild the datasets locally
 
-From the repository root, run `uv sync --python 3.11` once, then use the commands below. Use seed 1 for the seeded builds. Run in-store sales before stockouts, since stockouts use the daily sales keys. Calendar, online sales, and competitor openings can be built independently. Keep generated CSVs in the local data folder or a temporary folder.
+From the repository root, run `uv sync --python 3.11` once, then use the commands below. Use seed 1 for the seeded builds. Run in-store sales before stockouts, since stockouts use the daily sales keys. Build reviews after stockouts, online sales, and competitor openings. Keep generated CSVs in the local data folder or a temporary folder.
 
 ## Store master
 
@@ -82,6 +82,17 @@ For the weekly DuckDB tools, derive `open_week` from the date when loading the e
 INSERT INTO syn_competitors (competitor_id, name, lat, lon, open_week)
 SELECT competitor_id, name, lat, lon, strftime(opening_date::DATE, '%G-W%V')
 FROM read_csv('path/to/syn_competitors.csv');
+```
+
+## Customer reviews
+
+`syn_reviews.csv` contains **SYNTHETIC** reviews with `review_id`, `store_id`, `review_date`, `rating`, `language` and `text`. It uses the same opening dates and sales cutoff as the store roster. The [review templates](review_templates.json) are prewritten for deterministic generation, with 16 English and 4 Malay reviews per store and a mix of positive, mixed and negative ratings.
+
+Stock complaints use dates with matching stockout flags. Rival mentions follow nearby openings, and campaign shopping mentions use campaign dates with online orders in nearby cells. S02 uses stockout dates for its affected categories, S03 mentions Rival E, and S09 has parking complaints across weeks W22–W26. The reviews are supporting evidence. Run the builder against the same sales world you intend to analyse, since it uses the stockout, online and competitor exports supplied for that world.
+
+```sh
+uv run python -m generator.build_reviews --seed 1 \
+  --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/reviews/syn_reviews.csv"
 ```
 
 ## Calendar and holidays
