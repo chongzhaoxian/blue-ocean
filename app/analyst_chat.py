@@ -181,14 +181,30 @@ def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: 
                         if fact["call_ids"]:
                             st.caption(f"Logged calls · {', '.join(fact['call_ids'])}")
 
-    for message in history:
-        show_message(message)
-    if question := st.chat_input("Ask about a store, the week’s results, or local events", max_chars=1200):
+    def reveal_reply():
+        st.html(
+            '<div class="analyst-chat-end" aria-hidden="true"></div>'
+            '<script>requestAnimationFrame(() => '
+            'Array.from(document.querySelectorAll(".analyst-chat-end")).at(-1)'
+            '?.scrollIntoView({ block: "end" }));</script>',
+            unsafe_allow_javascript=True,
+        )
+
+    thread = st.container()
+    with st.container(key="analyst_composer"):
+        question = st.chat_input("Ask about a store, the week’s results, or local events", max_chars=1200)
+
+    with thread:
+        for message in history:
+            show_message(message)
+        if not question:
+            return
         source = question_source(question, history)
         previous = [{"role": message["role"], "text": message["text"]}
                     for message in history if message["source"] == source]
         history.append({"role": "user", "text": question, "source": source})
         show_message(history[-1])
+        reveal_reply()
         try:
             if source == "review":
                 mentioned = set(re.findall(r"\b(?:store[\s-]*|s)(\d{1,2})\b", question, re.I))
@@ -198,6 +214,7 @@ def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: 
                     facts["weekly_sales"] = weekly_fact
                 if not facts:
                     st.info("There is no matching saved review evidence for that question.")
+                    reveal_reply()
                     return
             with st.spinner("Checking sources…"):
                 client = make_client()
@@ -207,6 +224,8 @@ def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: 
                     answer, sources = review_answer(client, question, facts, previous)
         except (OpenAIError, OSError, ValueError):
             st.error("The analyst could not return a sourced answer. Try again.")
+            reveal_reply()
             return
         history.append({"role": "assistant", "text": answer, "sources": sources, "source": source})
         show_message(history[-1])
+        reveal_reply()

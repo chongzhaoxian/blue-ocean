@@ -59,3 +59,23 @@ def test_one_box_routes_public_questions_and_preserves_store_evidence():
     assert question_source("Could that explain our sales gap?", history) == "review"
     assert question_source("Search the web for Store 08's sales decline", history) == "review"
     assert question_source("Look up S08's sales in public sources", []) == "review"
+
+
+def test_chat_keeps_new_answers_above_the_composer(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from app import analyst_chat
+
+    monkeypatch.setattr(analyst_chat, "make_client", object)
+    monkeypatch.setattr(analyst_chat, "external_answer", lambda *_: ("A live music event is scheduled.", []))
+    app = AppTest.from_string(
+        "from app.analyst_chat import present_analyst_chat\n"
+        "present_analyst_chat(None, {}, None)"
+    ).run()
+
+    app.chat_input[0].set_value("What local events are coming up?").run()
+
+    assert not app.exception
+    assert [element.name for element in app.chat_message] == ["user", "assistant"]
+    assert [node.type for node in app.main if node.type in {"chat_message", "chat_input"}] == [
+        "chat_message", "chat_message", "chat_input",
+    ]
