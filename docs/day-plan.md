@@ -1,6 +1,6 @@
 # Day plan: who does what on 5 Dec (team Blue Ocean, draft 1, 3 Dec 2026)
 
-This plan builds on spec.md, data-dictionary.md and planted-scenarios.md. Times follow the organisers' agenda: doors 7:45am, Wi-Fi and Codex activation 8:15am, opening ceremony 9:00am, hacking from 10:00am, working lunch at 12:00, **submission deadline 4:30pm**, round one judging from 4:35pm, final round for the top 5 at 7:00pm.
+This plan builds on spec.md, data-dictionary.md and planted-scenarios.md. Hacking begins at 10:00am and working lunch is at 12:00. Plan for the **4:30pm submission cutoff** and be ready for judging at 4:35pm (round one) and 7:00pm (top-five final). The official form confirms the submission cutoff. See the [organiser briefing summary](organiser-briefing.md) for the form checklist, judging time differences and confirmed pitch format.
 
 ## Roles
 | Role | Owns | Suggested fit |
@@ -40,12 +40,12 @@ Only the owner's Codex tasks edit a folder. The full table is in briefs/AGENTS-d
 | 1:30-3:00pm | 30 scorecard seeds and seed 131 by 2:15, 6 judge cells by 2:30, sealed answers | Reviewer send-back; summary validator; replay mode; record real runs for the demo | Screens 4-5 (test card, scorecard, judge reveal) finished by 2:30pm; the trace panel stays a plain list of log lines. 2:30-3:00pm: first dry run of the 6-minute script with the owner; anything broken goes to its owner at once | Scorecard over the seeds; recovery table; checks that S04, S06 and S08 come out right |
 | **3:00pm feature freeze** | No new features after this. Only fixes | | | |
 | 3:00-3:30pm | Bug fixes, including what the dry run found | Bug fixes, including what the dry run found; final replay files | Record the backup video by 3:30 | Fill the scorecard numbers into the write-up |
-| 3:30-4:10pm | Codex counts for the write-up by 3:30, then timed rehearsal with C, twice | Fixes; repo README | Timed rehearsal with A, twice; reads the doc once | Owns the submission doc, final by 4:00pm: fills submission-draft.md into the Google Doc (problem, solution, build direction, Codex use, declarations, links) |
+| 3:30-4:10pm | Codex counts for the write-up by 3:30, then timed rehearsal with C, twice | Fixes; repo README | Timed rehearsal with A, twice; reads the doc once | Owns the submission doc, final by 4:00pm: prepares the Google Doc and the form write-up (maximum 1,500 characters), and confirms the group number and team contact details |
 | **3:45pm owner check** | The owner scans the repository for the employer's name. The owner gives an explicit yes before the repository is made public and before C submits | | | |
 | **4:00pm submission freeze** | C submits by 4:15pm, after the owner's yes (deadline 4:30pm). Everyone checks the doc and the repo link opens | | | |
 | 4:15-4:35pm | One last run-through; the replay ready on one laptop and the video on another | | | |
 | 4:30pm | Tag the submitted commit; present from that tag. Push nothing to main after 4:30pm unless the organisers allow it | | | |
-| 4:35pm onward | Round one judging: [names] stay at the table throughout (its length is not published). If we reach the top 5: test on the stage display and enlarge fonts; add the round-one judges' questions to the Q&A; one timed rehearsal in the confirmed format after dinner; present at 7:00pm | | | |
+| Judging (ready by 4:35pm) | Round one is in an assigned breakout room: 6-minute demo and 2-minute Q&A. If we reach the top 5: test on the stage display, enlarge fonts, and rehearse a 6-minute demo plus 4-minute Q&A. Be ready by 7:00pm for the final and follow the on-site schedule | | | |
 
 ## How each person uses Codex
 - Run 2 or 3 Codex tasks in parallel, each in its own worktree (choose Worktree in the Codex app). Start each from a short written brief that names its files, interface and tests.
