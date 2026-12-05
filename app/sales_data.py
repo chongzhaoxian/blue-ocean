@@ -24,7 +24,7 @@ def load_sales(world: Path, *, store_master: Path | None = None) -> dict:
         columns = {column[0] for column in connection.execute("DESCRIBE syn_stores").fetchall()}
         metadata = ", ".join(
             field if field in columns else "NULL"
-            for field in ("lat", "lon", "name", "size_band", "store_format")
+            for field in ("lat", "lon", "name", "size_band", "store_format", "opened")
         )
         stores = connection.execute(
             f"SELECT store_id, area_type, {metadata} FROM syn_stores ORDER BY store_id"
@@ -58,11 +58,13 @@ def load_sales(world: Path, *, store_master: Path | None = None) -> dict:
             roster = {row["store_id"]: row for row in csv.DictReader(source)}
 
     rows = []
-    for store_id, area, latitude, longitude, name, size_band, store_format in stores:
+    totals_by_week = defaultdict(Decimal)
+    for store_id, area, latitude, longitude, name, size_band, store_format, opened in stores:
         for week in report_weeks:
             if (store_id, week) not in weekly:
                 iso_year, iso_week, _ = week.isocalendar()
                 raise ValueError(f"{store_id} is missing sales for {iso_year}-W{iso_week:02d}.")
+            totals_by_week[week] += weekly[store_id, week]
         current = sum(weekly[store_id, week] for week in current_weeks)
         prior = sum(weekly[store_id, week] for week in prior_weeks)
         if prior <= 0:
@@ -77,11 +79,13 @@ def load_sales(world: Path, *, store_master: Path | None = None) -> dict:
                 name = name or comparison.get("name")
                 size_band = size_band or comparison.get("size_band")
                 store_format = store_format or comparison.get("store_format")
+                opened = opened or comparison.get("opened")
         rows.append({
             "id": store_id,
             "name": name or store_id,
             "size_band": size_band,
             "store_format": store_format,
+            "opened": date.fromisoformat(str(opened)).isoformat() if opened else None,
             "area": area.capitalize() if area else "Unassigned",
             "current": float(current),
             "prior": float(prior),
@@ -106,4 +110,12 @@ def load_sales(world: Path, *, store_master: Path | None = None) -> dict:
         "windowWeeks": NAIVE_WEEKS,
         "threshold": float(threshold * 100),
         "stores": rows,
+        "weeks": [
+            {
+                "week": current_week.isocalendar().week,
+                "current": float(totals_by_week[current_week]),
+                "prior": float(totals_by_week[prior_week]),
+            }
+            for current_week, prior_week in zip(current_weeks, prior_weeks, strict=True)
+        ],
     }

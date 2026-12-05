@@ -24,7 +24,8 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert 'href="styles.css"' not in html
     assert "<script defer src=" not in html
     assert html.index("const preview =") < html.index("function storeOverview(")
-    assert "Approve test plan" in html
+    assert "Store findings" in html
+    assert "Approve test plan" not in html
 
 
 @pytest.fixture
@@ -34,10 +35,10 @@ def sales_world(tmp_path):
         database.execute(
             """CREATE TABLE syn_stores (store_id VARCHAR, area_type VARCHAR,
                                       lat DOUBLE, lon DOUBLE, name VARCHAR,
-                                      size_band VARCHAR, store_format VARCHAR);
+                                      size_band VARCHAR, store_format VARCHAR, opened DATE);
             INSERT INTO syn_stores VALUES
-                ('S01', 'city centre', 3.14, 101.69, 'Store 01', 'L', 'major mall'),
-                ('S05', 'suburban', 3.08, 101.60, 'Store 05', 'M', 'retail park');
+                ('S01', 'city centre', 3.14, 101.69, 'Store 01', 'L', 'major mall', DATE '2023-01-14'),
+                ('S05', 'suburban', 3.08, 101.60, 'Store 05', 'M', 'retail park', DATE '2023-03-11');
             CREATE TABLE syn_sales (store_id VARCHAR, week_start DATE,
                                     category VARCHAR, value_rm DECIMAL(12, 2));
             INSERT INTO syn_sales
@@ -62,6 +63,9 @@ def test_generated_sales_match_iso_weeks_and_remove_copies(sales_world):
     assert (flagged["current"], flagged["prior"], flagged["flagged"]) == (376, 400, True)
     assert flagged["weeks"][-1] == {"week": 44, "current": 94, "prior": 100}
     assert (flagged["lat"], flagged["lon"]) == (3.08, 101.60)
+    assert flagged["opened"] == "2023-03-11"
+    assert data["weeks"][-1] == {"week": 44, "current": 199, "prior": 200}
+    assert sum(week["current"] for week in data["weeks"]) == 796
     assert (flagged["name"], flagged["size_band"], flagged["store_format"]) == (
         "Store 05", "M", "retail park",
     )
@@ -90,16 +94,19 @@ def test_missing_comparison_week_is_reported(sales_world):
 def test_map_can_use_store_master_when_the_world_omits_format(sales_world, tmp_path):
     roster = tmp_path / "syn_stores.csv"
     roster.write_text(
-        "store_id,lat,lon,store_format\n"
-        "S01,3.14,101.69,major mall\n"
-        "S05,3.19,101.60,tier 2 mall\n",
+        "store_id,lat,lon,store_format,opened\n"
+        "S01,3.14,101.69,major mall,2023-01-14\n"
+        "S05,3.19,101.60,tier 2 mall,2023-03-11\n",
         encoding="utf-8",
     )
     with duckdb.connect(str(sales_world)) as database:
         database.execute("ALTER TABLE syn_stores DROP COLUMN store_format")
+        database.execute("ALTER TABLE syn_stores DROP COLUMN opened")
     boundary, flagged = load_sales(sales_world, store_master=roster)["stores"]
     assert boundary["store_format"] == "major mall"
     assert flagged["store_format"] is None
+    assert boundary["opened"] == "2023-01-14"
+    assert flagged["opened"] is None
 
 
 def test_calendar_events_are_loaded_into_streamlit(monkeypatch, tmp_path):
@@ -123,6 +130,7 @@ def test_calendar_events_are_loaded_into_streamlit(monkeypatch, tmp_path):
     app = AppTest.from_file(str(repo / "app" / "main.py")).run()
     assert not app.exception
     html = app.get("iframe")[0].proto.srcdoc
-    assert 'data-page="calendar"' in html
+    assert 'data-page="calendar"' not in html
+    assert 'id="calendar-year"' in html
     assert 'const calendarData = ' in html
     assert "End-of-school-year break" in html

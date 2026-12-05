@@ -1,7 +1,7 @@
 const page = document.querySelector("#page");
 const dialog = document.querySelector("#trace");
 const navigation = [...document.querySelectorAll("[data-page]")];
-const state = { page: "scan", store: "S05", filter: "all", area: "all", query: "", card: null };
+const state = { page: "scan", store: "S05", filter: "all", area: "all", query: "" };
 const generated = typeof generatedSales !== "undefined" ? generatedSales : null;
 const threshold = generated?.threshold ?? 5;
 const source = generated?.source ?? preview.scanSource;
@@ -14,10 +14,9 @@ const eventYears = [...new Set(calendarEvents.flatMap(({ start_date, end_date })
   const last = Number(end_date.slice(0, 4));
   return Array.from({ length: last - first + 1 }, (_, offset) => String(first + offset));
 }))].sort().reverse();
-const eventKinds = [...new Set(calendarEvents.map(({ kind }) => kind))].sort();
-const calendarFilters = { year: eventYears.includes(asOf.slice(0, 4)) ? asOf.slice(0, 4) : eventYears[0], kind: "" };
-const eventKindLabel = (kind) => ({ public_holiday: "Public holiday", school_break: "School break" })[kind] ?? kind.replaceAll("_", " ");
+let calendarYear = eventYears.includes(asOf.slice(0, 4)) ? asOf.slice(0, 4) : eventYears[0];
 const eventDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const openingDate = (opened) => opened ? eventDate.format(new Date(opened)) : "Unavailable";
 const money = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR", maximumFractionDigits: generated ? 2 : 0 });
 // Approximate preview coordinates, indexed by store ID from S01 through S20.
 const fixtureLocations = [
@@ -34,6 +33,13 @@ const fixtureFormats = [
   ["L", "major mall"], ["L", "major mall"], ["M", "tier 2 mall"], ["M", "tier 2 mall"],
   ["M", "tier 2 mall"], ["S", "tier 3 mall"], ["S", "tier 3 mall"], ["M", "tier 2 mall"],
 ];
+// Opening dates for the preview stores from the generator's store master.
+const fixtureOpeningDates = [
+  "2023-01-14", "2023-01-28", "2023-02-11", "2023-02-25", "2023-03-11",
+  "2023-03-25", "2023-04-08", "2023-04-22", "2023-05-06", "2023-05-20",
+  "2023-02-18", "2023-03-04", "2023-04-15", "2023-05-13", "2023-06-03",
+  "2023-06-17", "2023-07-01", "2023-07-15", "2023-07-29", "2023-08-12",
+];
 const formatIcons = new Map([
   ["major mall", { shape: "square", label: "Major mall" }],
   ["tier 2 mall", { shape: "diamond", label: "Tier 2 mall" }],
@@ -48,15 +54,32 @@ const sales = generated?.stores ?? preview.stores.map(([id, area, change], index
   const [lat, lon] = fixtureLocations[storeIndex] ?? [];
   const [size_band, store_format] = fixtureFormats[storeIndex] ?? [];
   return { id, name: `Store ${id.slice(1)}`, area, prior, current, lat, lon, size_band, store_format,
+    opened: fixtureOpeningDates[storeIndex],
     change: (current - prior) / prior * 100,
     flagged: Math.abs(current - prior) * 100 > prior * threshold };
 });
 const areas = [...new Set(sales.map(({ area }) => area))];
+if (!sales.some(({ id }) => id === state.store)) state.store = sales[0].id;
+let mapResize;
 
 function totals(stores) {
   const prior = stores.reduce((sum, store) => sum + store.prior, 0);
   const current = stores.reduce((sum, store) => sum + store.current, 0);
   return { prior, current, change: (current - prior) / prior * 100, flagged: stores.filter((store) => store.flagged).length };
+}
+
+const overall = totals(sales);
+const overallWeeks = generated ? generated.weeks : [
+  { week: 41, current: Math.round(overall.current * 0.24), prior: Math.round(overall.prior * 0.23) },
+  { week: 42, current: Math.round(overall.current * 0.26), prior: Math.round(overall.prior * 0.25) },
+  { week: 43, current: Math.round(overall.current * 0.25), prior: Math.round(overall.prior * 0.27) },
+];
+if (!generated) {
+  overallWeeks.push({
+    week: 44,
+    current: overall.current - overallWeeks.reduce((sum, row) => sum + row.current, 0),
+    prior: overall.prior - overallWeeks.reduce((sum, row) => sum + row.prior, 0),
+  });
 }
 
 const html = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -77,13 +100,14 @@ function storeLocations() {
   const north = Math.max(...located.map(({ lat }) => lat));
   const position = (value, min, max) => max === min ? 50 : 12 + (value - min) / (max - min) * 76;
   const displayedFormats = new Map();
-  const markers = located.map(({ id, name, size_band, store_format, lat, lon, flagged, change }) => {
+  const markers = located.map(({ id, name, size_band, store_format, opened, lat, lon, flagged, change }) => {
     const format = formatIcons.get(store_format?.trim().toLowerCase()) ??
       { shape: "unknown", label: store_format || "Format unavailable" };
     displayedFormats.set(format.shape, format.shape === "unknown" ? "Other or unavailable" : format.label);
     const size = size_band || "Unavailable";
     const yoy = percent(change);
-    const label = `${name || id}, size band ${size}, ${format.label}, YoY change ${yoy}, ${flagged ? "flagged" : "no flag"}`;
+    const openedLabel = openingDate(opened);
+    const label = `${name || id}, size band ${size}, ${format.label}, opened ${openedLabel}, YoY change ${yoy}, ${flagged ? "flagged" : "no flag"}`;
     const x = position(lon, west, east);
     const y = 100 - position(lat, south, north);
     const alignment = x < 30 ? " tooltip-start" : x > 70 ? " tooltip-end" : "";
@@ -91,10 +115,11 @@ function storeLocations() {
     return `<${marker} class="store-marker${flagged ? " flagged" : ""}${alignment}${y < 35 ? " tooltip-below" : ""}" ${flagged
       ? `type="button" data-store="${html(id)}"`
       : 'role="img" tabindex="0"'} aria-label="${html(label)}"
-      style="--x:${x}%;--y:${y}%">
+      data-lat="${lat}" data-lon="${lon}" style="--x:${x}%;--y:${y}%">
       <span class="map-icon icon-${format.shape}" aria-hidden="true"></span>
       <span class="store-map-label" aria-hidden="true"><strong>${html(name || id)}</strong>
         <span>Size band ${html(size)} · ${html(format.label)}</span>
+        <span>Opened ${openedLabel}</span>
         <span>YoY change <b>${yoy}</b></span></span></${marker}>`;
   }).join("");
   const formatLegend = [...displayedFormats].map(([shape, label]) =>
@@ -103,16 +128,118 @@ function storeLocations() {
     <div class="panel-heading"><div><h2 id="location-title">Store locations</h2>
     <p>Greater Kuala Lumpur · ${generated ? "Store coordinates" : "Illustrative locations"}</p></div>
     <div class="location-legend"><span><i class="legend-flagged"></i> Flagged</span><span><i></i> No flag</span></div></div>
-    ${located.length ? `<div class="location-plot" aria-label="Store location map"><span class="map-north" aria-hidden="true">↑ N</span>${markers}</div>` : ""}
+    <div class="location-plot" aria-label="Store location map">
+      <div class="map-tiles" aria-hidden="true"></div>
+      <span class="map-north" aria-hidden="true">↑ N</span>${markers}
+      <a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+    </div>
     ${formatLegend ? `<div class="location-legend format-legend" aria-label="Store format legend">${formatLegend}</div>` : ""}
-    <p class="location-caption">${missing ? `${missing} ${missing === 1 ? "store has" : "stores have"} no mapped coordinates.` : "Select a red marker to open store details."}${generated && located.length ? " · © OpenStreetMap contributors" : ""}</p>
+    <p class="location-caption">${missing ? `${missing} ${missing === 1 ? "store has" : "stores have"} no mapped coordinates.` : "Select a red marker to open store details."}</p>
+  </section>`;
+}
+
+function mountStoreMap() {
+  const plot = page.querySelector(".location-plot");
+  if (!plot || typeof ResizeObserver === "undefined" || !/^https?:$/.test(window.location.protocol)) return;
+  const tiles = plot.querySelector(".map-tiles");
+  const pins = [...plot.querySelectorAll(".store-marker")];
+  const points = pins.map(({ dataset }) => project(Number(dataset.lat), Number(dataset.lon)));
+  const bounds = points.length ? points : [project(3.00, 101.50), project(3.26, 101.85)];
+  const minX = Math.min(...bounds.map(({ x }) => x));
+  const maxX = Math.max(...bounds.map(({ x }) => x));
+  const minY = Math.min(...bounds.map(({ y }) => y));
+  const maxY = Math.max(...bounds.map(({ y }) => y));
+
+  function project(latitude, longitude) {
+    const limit = 85.05112878;
+    const radians = Math.max(-limit, Math.min(limit, latitude)) * Math.PI / 180;
+    return { x: (longitude + 180) / 360, y: (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2 };
+  }
+
+  function draw() {
+    const width = plot.clientWidth;
+    const height = plot.clientHeight;
+    if (!width || !height) return;
+    const tileSize = 256;
+    const zoom = Math.max(0, Math.min(14, Math.floor(Math.log2(Math.min(
+      width * 0.76 / (tileSize * (maxX - minX)),
+      height * 0.76 / (tileSize * (maxY - minY)),
+    )))));
+    const tileCount = 2 ** zoom;
+    const scale = tileCount * tileSize;
+    const left = (minX + maxX) * scale / 2 - width / 2;
+    const top = (minY + maxY) * scale / 2 - height / 2;
+    const visible = [];
+    for (let y = Math.max(0, Math.floor(top / tileSize)); y < Math.min(tileCount, Math.ceil((top + height) / tileSize)); y++) {
+      for (let x = Math.floor(left / tileSize); x < Math.ceil((left + width) / tileSize); x++) {
+        const column = (x % tileCount + tileCount) % tileCount;
+        visible.push(`<img alt="" draggable="false" src="https://tile.openstreetmap.org/${zoom}/${column}/${y}.png"
+          style="left:${x * tileSize - left}px;top:${y * tileSize - top}px">`);
+      }
+    }
+    tiles.innerHTML = visible.join("");
+    for (const image of tiles.querySelectorAll("img")) {
+      image.addEventListener("error", () => { image.hidden = true; }, { once: true });
+    }
+    points.forEach(({ x, y }, index) => {
+      const pin = pins[index];
+      const px = (x * scale - left) / width * 100;
+      const py = (y * scale - top) / height * 100;
+      pin.style.setProperty("--x", `${px}%`);
+      pin.style.setProperty("--y", `${py}%`);
+      pin.classList.toggle("tooltip-start", px < 30);
+      pin.classList.toggle("tooltip-end", px > 70);
+      pin.classList.toggle("tooltip-below", py < 35);
+    });
+  }
+
+  mapResize = new ResizeObserver(draw);
+  mapResize.observe(plot);
+}
+
+function overviewFindings() {
+  const store = sales.find(({ id }) => id === state.store);
+  return `<section class="overview-findings" aria-labelledby="overview-findings-title">
+      <div class="findings-heading"><h2 id="overview-findings-title">Store findings</h2>
+        <label class="sr-only" for="findings-store">Store for findings</label>
+        <select id="findings-store">${sales.map(({ id, name }) =>
+          `<option value="${html(id)}"${id === store.id ? " selected" : ""}>${html(name || id)}</option>`).join("")}</select>
+      </div>
+      ${generated ? '<section class="panel detail"><p>Findings require a reviewed run log for this world.</p></section>' :
+        `<p class="findings-source">Synthetic replay fixture</p><div class="findings-cards">${findings()}</div>`}
+    </section>`;
+}
+
+function areaPerformance() {
+  return `<section aria-labelledby="areas-heading">
+    <h2 class="section-heading" id="areas-heading">Area performance</h2>
+    <div class="area-summary">${areas.map((area) => {
+      const group = sales.filter((store) => store.area === area);
+      const total = totals(group);
+      return `<article><div><h3>${html(area)}</h3><small>${money.format(total.current)} vs. ${money.format(total.prior)} last year</small></div>
+        <div class="area-change"><strong class="${total.change < 0 ? "negative" : "teal-text"}">${percent(total.change)}</strong><small>${total.flagged} of ${group.length} stores flagged</small></div></article>`;
+    }).join("")}</div>
+  </section>`;
+}
+
+function overallTrend() {
+  return `<section class="panel detail overall-trend" aria-labelledby="overall-trend-title">
+    <h3 id="overall-trend-title">Weekly in-store sales</h3>
+    ${generated ? "" : "<p>Illustrative weekly breakdown of the fixture totals.</p>"}
+    <div class="chart-legend"><span class="legend-store">Current period</span><span class="legend-peer">Same weeks last year</span></div>
+    <div class="overall-chart-scroll"><canvas id="overall-trend" width="960" height="250" role="img"
+      aria-label="Weekly in-store sales in ringgit, comparing the current period with the same weeks last year."></canvas></div>
+    <details><summary>Weekly sales values</summary>
+      <table><thead><tr><th scope="col">ISO week</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
+      <tbody>${overallWeeks.map(({ week, current, prior }) =>
+        `<tr><th scope="row">W${String(week).padStart(2, "0")}</th><td>${money.format(current)}</td><td>${money.format(prior)}</td></tr>`).join("")}</tbody></table>
+    </details>
   </section>`;
 }
 
 function scan() {
-  const overall = totals(sales);
   return `${heading("Store performance overview", `In-store sales for the ${windowLabel} vs. the same weeks last year.`, `<span class="week">As of ${html(asOf)}</span>`)}
-    ${storeLocations()}
+    <div class="map-context-layout">${storeLocations()}<div class="overview-sidebar">${calendarPanel()}${areaPerformance()}</div></div>
     <section aria-labelledby="overall-heading">
       <h2 class="section-heading" id="overall-heading">Overall performance</h2>
       <div class="summary">
@@ -120,23 +247,16 @@ function scan() {
         <article><span>Year-over-year change</span><strong class="${overall.change < 0 ? "negative" : "teal-text"}">${percent(overall.change)}</strong><small>Based on total sales</small></article>
         <article><span>Flagged stores</span><strong class="amber-text">${overall.flagged} of ${sales.length}</strong><small>Change greater than ${threshold}% in either direction</small></article>
       </div>
+      ${overallTrend()}
     </section>
-    <section aria-labelledby="areas-heading">
-      <h2 class="section-heading" id="areas-heading">Area performance</h2>
-      <div class="area-summary">${areas.map((area) => {
-        const group = sales.filter((store) => store.area === area);
-        const total = totals(group);
-        return `<article><div><h3>${html(area)}</h3><small>${money.format(total.current)} vs. ${money.format(total.prior)} last year</small></div>
-          <div class="area-change"><strong class="${total.change < 0 ? "negative" : "teal-text"}">${percent(total.change)}</strong><small>${total.flagged} of ${group.length} stores flagged</small></div></article>`;
-      }).join("")}</div>
-    </section>
+    ${overviewFindings()}
     <section class="panel scan-panel">
       <div class="panel-heading"><div><h2>Store performance</h2><p>Source · ${html(source)}</p></div><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search stores" aria-label="Search stores" value="${html(state.query)}"></label></div>
       <div class="filters" aria-label="Filter by flag status">
         ${[["all", "All stores"], ["flagged", "Flagged"], ["clear", "No flag"]].map(([id, label]) => `<button data-filter="${id}" aria-pressed="${state.filter === id}">${label}</button>`).join("")}
         <select id="area-filter" aria-label="Filter by area"><option value="all">All areas</option>${areas.map((area) => `<option value="${html(area)}"${state.area === area ? " selected" : ""}>${html(area)}</option>`).join("")}</select>
       </div>
-      <div class="table-scroll"><table><thead><tr><th>Store</th><th>Area</th><th>Current sales</th><th>Last year</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Store</th><th>Area</th><th>Opening date</th><th>Current sales</th><th>Last year</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
       <div class="table-footer" id="table-count" aria-live="polite"></div>
     </section>`;
 }
@@ -146,21 +266,22 @@ function renderRows() {
     `${id} ${area}`.toLowerCase().includes(state.query.toLowerCase().trim()) &&
     (state.area === "all" || state.area === area) &&
     (state.filter === "all" || flagged === (state.filter === "flagged")));
-  document.querySelector("#store-rows").innerHTML = rows.map(({ id, area, current, prior, change, flagged }) =>
+  document.querySelector("#store-rows").innerHTML = rows.map(({ id, area, opened, current, prior, change, flagged }) =>
     `<tr><td><span class="store-label"><span class="store-icon" aria-hidden="true">▥</span>${html(id)}</span></td>
-    <td>${html(area)}</td><td>${money.format(current)}</td><td>${money.format(prior)}</td>
+    <td>${html(area)}</td><td class="opening-date">${opened ? openingDate(opened) : "—"}</td><td>${money.format(current)}</td><td>${money.format(prior)}</td>
     <td><strong class="${change < 0 ? "negative" : "teal-text"}">${percent(change)}</strong></td>
     <td>${flagged ? `<button class="pill amber flag-link" data-store="${html(id)}" aria-label="View flagged store ${html(id)}">Flagged ↗</button>` : status(false)}</td></tr>`
-  ).join("") || '<tr><td colspan="6">No stores match this search.</td></tr>';
+  ).join("") || '<tr><td colspan="7">No stores match this search.</td></tr>';
   document.querySelector("#table-count").textContent = `Showing ${rows.length} of ${sales.length} stores`;
 }
 
 function storeOverview() {
-  const { id, area, prior, current, change, flagged, weeks } = sales.find(({ id }) => id === state.store);
+  const { id, area, opened, prior, current, change, flagged, weeks } = sales.find(({ id }) => id === state.store);
   const overview = `${heading(`Store ${html(id.startsWith("S") ? id.slice(1) : id)}`, html(area), '<button class="button" data-go="scan">← Performance overview</button>')}
     <section class="panel detail"><div class="detail-header"><h2>Year-over-year sales</h2>${status(flagged)}</div>
       <p>Same ISO weeks · as of ${html(asOf)}</p>
-      <dl><dt>Current sales</dt><dd>${trace("scan", money.format(current))}</dd><dt>Last year</dt><dd>${trace("scan", money.format(prior))}</dd>
+      <dl><dt>Opening date</dt><dd>${openingDate(opened)}</dd>
+      <dt>Current sales</dt><dd>${trace("scan", money.format(current))}</dd><dt>Last year</dt><dd>${trace("scan", money.format(prior))}</dd>
       <dt>Change</dt><dd>${trace("scan", percent(change))}</dd></dl></section>`;
   if (generated) {
     return `${overview}
@@ -168,7 +289,7 @@ function storeOverview() {
       <table><thead><tr><th scope="col">ISO week</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
       <tbody>${weeks.map(({ week, current, prior }) => `<tr><th scope="row">W${String(week).padStart(2, "0")}</th>
         <td>${trace("scan", money.format(current))}</td><td>${trace("scan", money.format(prior))}</td></tr>`).join("")}</tbody></table></section>
-      <section class="panel detail"><h2>Findings</h2><p>Investigation findings and test plans require a run log for this world.</p></section>`;
+      <section class="panel detail"><h2>Findings</h2><p>Investigation findings require a run log for this world.</p></section>`;
   }
   const [, , , gap, low, high, , result] = preview.stores.find(([storeId]) => storeId === id);
   const content = state.store === "S05" ? `
@@ -188,7 +309,7 @@ function storeOverview() {
     ${trace("scan", `${percent(gap)} · ${range(low, high)}`)} ${result ? `<strong>${result}</strong>` : ""}</section>
     <div class="split investigation">
       <section aria-labelledby="findings-title"><h2 class="section-heading" id="findings-title">Findings</h2>${findings()}</section>
-      <div>${nextAction()}${calendarContext()}</div>
+      ${investigationTimeline()}
     </div>
     ${content}`;
 }
@@ -211,29 +332,13 @@ function findings() {
     </article>`).join("") : '<section class="panel detail"><p>No finding records are available for this store in the preview.</p></section>';
 }
 
-function nextAction() {
-  const test = preview.test;
-  return `<section class="panel detail"><h2>Next action</h2>
-    ${state.store !== "S05" ? '<p>No test proposal is available for this store.</p>' : `
-    <h3>Trial a click-and-collect promotion</h3><p>${html(test.action)}</p>
-    <button class="button primary" id="approve"${state.card ? " disabled" : ""}>${state.card ? "Test plan approved" : "Approve test plan"}</button>
-    ${state.card ? `<div class="test-plan"><div class="detail-header"><h3>Test card</h3>${trace("test_card", "View approval record")}</div>
-      <dl><dt>Treated store</dt><dd>${trace("test_card", test.treated)}</dd><dt>Matched controls</dt><dd>${trace("controls", state.card.control_ids.join(", "))}</dd>
-      <dt>Metric</dt><dd>${html(test.metric)}</dd><dt>Duration</dt><dd>${trace("test_card", `${test.weeks} weeks`)}</dd></dl></div>` : ""}`}</section>`;
-}
-
-function calendarContext() {
-  if (state.store === "S05") {
-    const { onset, opening } = preview.calls.trend.details;
-    return `<section class="panel detail"><h2>Calendar context</h2>
-      <dl class="events"><dt>${trace("trend", onset)}</dt><dd>Estimated start of the decline</dd>
-      <dt>${trace("event", opening)}</dt><dd>Rival opening</dd>
-      <dt>Data check</dt><dd>${trace("quality", preview.calls.quality.details.message)}</dd></dl></section>`;
-  }
-  if (state.store === "S06") {
-    return '<section class="panel detail"><h2>Calendar context</h2><p>Deepavali fell inside last year’s four-week report window and outside this year’s window.</p></section>';
-  }
-  return "";
+function investigationTimeline() {
+  if (state.store !== "S05") return "";
+  const { onset, opening } = preview.calls.trend.details;
+  return `<section class="panel detail"><h2>Investigation timeline</h2>
+    <dl class="events"><dt>${trace("trend", onset)}</dt><dd>Estimated start of the decline</dd>
+    <dt>${trace("event", opening)}</dt><dd>Rival opening</dd>
+    <dt>Data check</dt><dd>${trace("quality", preview.calls.quality.details.message)}</dd></dl></section>`;
 }
 
 function scorecard() {
@@ -251,39 +356,79 @@ function scorecard() {
     <section class="panel detail"><h2>Judge reveal</h2><p>A saved judge run and its scorecard output are required for the reveal.</p><button class="button" disabled>Reveal answer</button></section>`;
 }
 
-function calendarPage() {
-  const title = heading("Calendar events", "Public holidays and school breaks in the reporting calendar.");
-  if (!calendarEvents.length) {
-    return `${title}<section class="panel detail"><p>${html(calendar.error ||
-      (calendar.source ? "The calendar source contains no events." : "Open the dashboard through Streamlit to load calendar events."))}</p></section>`;
-  }
-  return `${title}<section class="panel" aria-labelledby="calendar-list-title">
-    <div class="panel-heading"><div><h2 id="calendar-list-title">Event schedule</h2>
-      <p>Source · ${html(calendar.source)}${calendar.snapshot ? " · generator branch snapshot" : ""}</p></div>
-      <div class="calendar-filters">
-        <label>Year <select id="calendar-year">${eventYears.map((year) => `<option${year === calendarFilters.year ? " selected" : ""}>${year}</option>`).join("")}</select></label>
-        <label>Type <select id="calendar-kind"><option value="">All events</option>
-          ${eventKinds.map((kind) => `<option value="${html(kind)}"${kind === calendarFilters.kind ? " selected" : ""}>${html(eventKindLabel(kind))}</option>`).join("")}</select></label>
-      </div>
+function calendarPanel() {
+  return `<section class="panel calendar-panel" aria-labelledby="calendar-list-title">
+    <div class="panel-heading">
+      <h2 id="calendar-list-title">Calendar events</h2>
+      ${calendarEvents.length ? `<label class="calendar-year">Year <select id="calendar-year">${eventYears.map((year) =>
+        `<option${year === calendarYear ? " selected" : ""}>${year}</option>`).join("")}</select></label>` : ""}
     </div>
-    <div class="table-scroll"><table class="calendar-table"><thead><tr><th scope="col">Dates</th><th scope="col">Event</th>
-      <th scope="col">Type</th><th scope="col">Source ID</th></tr></thead><tbody id="event-rows"></tbody></table></div>
-    <div class="table-footer" id="event-count" aria-live="polite"></div>
+    ${calendarEvents.length ? `<div class="calendar-scroll" tabindex="0" role="region" aria-label="Calendar event list">
+      <table class="calendar-table"><thead><tr><th scope="col">Dates</th><th scope="col">Event</th></tr></thead><tbody id="event-rows"></tbody></table>
+    </div>` : `<p class="calendar-empty">${html(calendar.error ||
+      (calendar.source ? "The calendar source contains no events." : "Open the dashboard through Streamlit to load calendar events."))}</p>`}
   </section>`;
 }
 
 function renderEvents() {
-  const rows = calendarEvents.filter(({ start_date, end_date, kind }) =>
-    start_date <= `${calendarFilters.year}-12-31` && end_date >= `${calendarFilters.year}-01-01` &&
-    (!calendarFilters.kind || kind === calendarFilters.kind));
-  document.querySelector("#event-rows").innerHTML = rows.map(({ start_date, end_date, name, kind, source }) => {
-    const start = eventDate.format(new Date(start_date));
-    const dates = start_date === end_date ? start : `${start} – ${eventDate.format(new Date(end_date))}`;
-    return `<tr><td>${dates}</td><td><strong>${html(name)}</strong></td>
-      <td><span class="pill ${kind === "school_break" ? "teal" : "neutral"}">${html(eventKindLabel(kind))}</span></td>
-      <td>${html(source)}</td></tr>`;
-  }).join("") || '<tr><td colspan="4">No events match these filters.</td></tr>';
-  document.querySelector("#event-count").textContent = `${rows.length} ${rows.length === 1 ? "event" : "events"}`;
+  const rows = calendarEvents.filter(({ start_date, end_date }) =>
+    start_date <= `${calendarYear}-12-31` && end_date >= `${calendarYear}-01-01`);
+  document.querySelector("#event-rows").innerHTML = rows.map(({ start_date, end_date, name }) => {
+    const dates = eventDate.formatRange(new Date(start_date), new Date(end_date));
+    return `<tr><td>${dates}</td><td>${html(name)}</td></tr>`;
+  }).join("") || '<tr><td colspan="2">No events for this year.</td></tr>';
+}
+
+function drawOverallTrend() {
+  const chart = document.querySelector("#overall-trend");
+  const ctx = chart.getContext("2d");
+  const values = overallWeeks.flatMap(({ current, prior }) => [current, prior]);
+  const maxValue = Math.max(...values);
+  const minValue = Math.min(...values);
+  const padding = Math.max((maxValue - minValue) * 0.15, maxValue * 0.03, 1);
+  const rawStep = (maxValue - minValue + padding * 2) / 4;
+  const power = 10 ** Math.floor(Math.log10(rawStep));
+  const step = ([1, 2, 5, 10].find((factor) => rawStep <= factor * power) ?? 10) * power;
+  const low = Math.max(0, Math.floor((minValue - padding) / step) * step);
+  const high = Math.ceil((maxValue + padding) / step) * step;
+  const frame = { left: 95, right: chart.width - 34, top: 20, bottom: chart.height - 38 };
+  const x = (index) => frame.left + (index + 0.5) * (frame.right - frame.left) / overallWeeks.length;
+  const y = (value) => frame.bottom - (value - low) / (high - low) * (frame.bottom - frame.top);
+  const compact = new Intl.NumberFormat("en-MY", { notation: "compact", maximumFractionDigits: 2 });
+
+  ctx.font = "14px system-ui";
+  ctx.fillStyle = "#536579";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "right";
+  ctx.strokeStyle = "#dbe4eb";
+  for (let index = 0; index <= Math.round((high - low) / step); index++) {
+    const tick = low + index * step;
+    const row = y(tick);
+    ctx.fillText(`RM ${compact.format(tick)}`, frame.left - 10, row);
+    ctx.beginPath();
+    ctx.moveTo(frame.left, row);
+    ctx.lineTo(frame.right, row);
+    ctx.stroke();
+  }
+  ctx.textAlign = "center";
+  overallWeeks.forEach(({ week }, index) => {
+    ctx.fillText(`W${String(week).padStart(2, "0")}`, x(index), frame.bottom + 19);
+  });
+  for (const [key, color] of [["prior", "#617c9b"], ["current", "#086e63"]]) {
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 3;
+    ctx.setLineDash(key === "prior" ? [6, 4] : []);
+    ctx.beginPath();
+    overallWeeks.forEach((row, index) => index ? ctx.lineTo(x(index), y(row[key])) : ctx.moveTo(x(index), y(row[key])));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    overallWeeks.forEach((row, index) => {
+      ctx.beginPath();
+      ctx.arc(x(index), y(row[key]), 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
 }
 
 function drawTrend() {
@@ -353,6 +498,7 @@ function drawMap() {
 }
 
 function render() {
+  mapResize?.disconnect();
   const active = navigation.find((button) => button.dataset.page === state.page);
   for (const button of navigation) {
     if (button.dataset.page === "store") button.hidden = state.page !== "store";
@@ -367,10 +513,14 @@ function render() {
     }).format(new Date(preview.run.started_at));
     document.querySelector("#run").textContent = `REPLAY FIXTURE · ${preview.run.run_id} · ${recorded} MYT`;
   }
-  const screens = { scan, calendar: calendarPage, store: storeOverview, score: scorecard };
+  const screens = { scan, store: storeOverview, score: scorecard };
   page.innerHTML = screens[state.page]();
-  if (state.page === "scan") renderRows();
-  if (state.page === "calendar" && calendarEvents.length) renderEvents();
+  if (state.page === "scan") {
+    renderRows();
+    if (calendarEvents.length) renderEvents();
+    drawOverallTrend();
+    mountStoreMap();
+  }
   if (!generated && state.page === "store" && state.store === "S05") {
     drawTrend();
     drawMap();
@@ -398,16 +548,11 @@ document.addEventListener("click", (event) => {
     const entry = callId === "scan"
       ? { source, asOf, threshold, sales: sales.find(({ id }) => id === state.store),
           peerComparison: generated ? undefined : preview.stores.find(([id]) => id === state.store) }
-      : callId === "test_card" ? state.card : preview.calls[callId];
+      : preview.calls[callId];
     const output = document.createElement("pre");
     output.textContent = JSON.stringify(entry, null, 2);
     document.querySelector("#trace-content").replaceChildren(output);
     dialog.showModal();
-  } else if (button.id === "approve") {
-    state.card = { type: "test_card", run_id: preview.run.run_id, ...preview.test,
-      control_ids: preview.calls.controls.details.control_ids, approved_at: new Date().toISOString() };
-    render();
-    page.querySelector('[data-trace="test_card"]').focus();
   }
 });
 
@@ -419,13 +564,17 @@ page.addEventListener("input", (event) => {
 });
 
 page.addEventListener("change", (event) => {
-  if (event.target.id === "area-filter") {
+  if (event.target.id === "findings-store") {
+    state.store = event.target.value;
+    render();
+    page.querySelector("#findings-store").focus();
+  } else if (event.target.id === "area-filter") {
     state.area = event.target.value;
     renderRows();
-  } else if (event.target.id === "calendar-year" || event.target.id === "calendar-kind") {
-    const key = event.target.id === "calendar-year" ? "year" : "kind";
-    calendarFilters[key] = event.target.value;
+  } else if (event.target.id === "calendar-year") {
+    calendarYear = event.target.value;
     renderEvents();
+    page.querySelector(".calendar-scroll").scrollTop = 0;
   }
 });
 

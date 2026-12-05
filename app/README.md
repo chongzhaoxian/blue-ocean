@@ -21,7 +21,7 @@ The app reads `syn_sales(store_id, week_start, category, value_rm)` and `syn_sto
 
 ## Calendar events
 
-The Calendar tab reads `generator/calendar/calendar_events.csv` in Streamlit. If that file is absent, the app uses the labelled snapshot of the generator team's CSV from commit `b59dfc5`.
+The Calendar events panel beside the store map reads `generator/calendar/calendar_events.csv` in Streamlit and can be filtered by year. If that file is absent, the app uses the snapshot of the generator team's CSV from commit `b59dfc5`.
 
 With the environment already installed, you can restart the app on Windows without `uv` on your PATH.
 
