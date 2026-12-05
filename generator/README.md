@@ -10,6 +10,8 @@ Stores S01–S20 are the mall candidates for the documented demo. The generator'
 
 ## Daily in-store sales
 
+The [synthetic sales snapshots](exports/sales/) contain the seed 1 full-network exports through 1 November 2026. Use `syn_sales_daily.csv` for A–F reporting and `syn_sales_daily_detail.csv` for audience, subcategory and collection analysis. Choose one grain per analysis to avoid counting the same sales twice.
+
 The **SYNTHETIC** full-network sales export uses all 30 stores from the master. It has one row per store, open date and category, with `units` and `value_rm`. Join on `store_id`. Categories A–F map to womenswear, menswear, sportswear and kidswear in the [sales plan](in_store_sales_plan.json). The plan holds synthetic price, assortment and demand assumptions. The builder uses each store's opening date, size and format with the published holiday and school-break inputs and the month-end payday assumption.
 
 The assumed full-year in-store targets for 2024, 2025 and 2026 are RM56 million, RM62 million and RM68 million. With indicative online shares of 15%, 17% and 19%, the corresponding full-company revenue is about RM65.9 million, RM74.7 million and RM84.0 million. The 2026 export ends on 1 November and therefore contains only year-to-date sales. Annual targets govern the simulated full years, with the export limited to the selected weeks.
