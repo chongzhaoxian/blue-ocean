@@ -1,0 +1,62 @@
+category,audience,subcategory,collection,unit_weight,price_weight
+A,Women,Tops and blouses,Core,28,110
+A,Women,T-shirts and basics,Core,24,85
+A,Women,Innerwear,Core,15,70
+A,Women,Sleepwear and loungewear,Core,12,115
+A,Women,Modestwear,Core,16,130
+A,Women,Hijabs and scarves,Core,10,70
+A,Women,Belts and bags,Core,4,95
+B,Women,Trousers and shorts,Core,22,100
+B,Women,Denim,Core,16,105
+B,Women,Dresses and skirts,Core,26,115
+B,Women,Outerwear and knitwear,Core,12,120
+B,Women,Traditional wear,Core,6,120
+B,Women,Traditional wear,Raya,32,145
+C,Men,T-shirts and polos,Core,34,95
+C,Men,Shirts,Core,25,120
+C,Men,Underwear,Core,17,70
+C,Men,Sleepwear and loungewear,Core,10,100
+C,Men,Accessories and socks,Core,9,65
+D,Men,Trousers and shorts,Core,32,95
+D,Men,Denim,Core,26,110
+D,Men,Outerwear and knitwear,Core,18,125
+D,Men,Traditional wear,Core,7,125
+D,Men,Traditional wear,Raya,30,145
+E,Women,Training tops,Core,12,85
+E,Women,Sports bras,Core,8,90
+E,Women,Leggings and tights,Core,13,100
+E,Women,Sports shorts,Core,7,85
+E,Women,Joggers and tracksuits,Core,6,130
+E,Men,Training tops,Core,13,90
+E,Men,Sports shorts,Core,10,95
+E,Men,Joggers and tracksuits,Core,9,135
+E,Girls,Training tops,Core,4,65
+E,Girls,Leggings and tights,Core,4,75
+E,Girls,Sports shorts,Core,3,70
+E,Boys,Training tops,Core,4,65
+E,Boys,Sports shorts,Core,5,70
+E,Boys,Joggers and tracksuits,Core,3,95
+E,Unisex,Training tops,Core,6,90
+E,Unisex,Joggers and tracksuits,Core,4,115
+F,Girls,Tops,Core,10,85
+F,Girls,Bottoms,Core,7,95
+F,Girls,Dresses and skirts,Core,10,115
+F,Girls,Outerwear,Core,3,130
+F,Girls,Sleepwear,Core,5,92
+F,Girls,Innerwear,Core,4,65
+F,Girls,Traditional wear,Core,3,125
+F,Girls,Traditional wear,Raya,12,145
+F,Boys,T-shirts and polos,Core,10,86
+F,Boys,Shirts,Core,5,105
+F,Boys,Bottoms,Core,8,95
+F,Boys,Outerwear,Core,3,130
+F,Boys,Sleepwear,Core,5,93
+F,Boys,Innerwear,Core,4,65
+F,Boys,Traditional wear,Core,3,125
+F,Boys,Traditional wear,Raya,12,145
+F,Unisex kids,Basics,Core,7,78
+F,Unisex kids,Socks and accessories,Core,6,60
+F,Baby and toddler,Bodysuits and rompers,Core,9,95
+F,Baby and toddler,Tops and leggings,Core,6,90
+F,Baby and toddler,Sleepwear,Core,5,100
+F,Baby and toddler,Matching sets,Core,5,115

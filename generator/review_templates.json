@@ -1,0 +1,70 @@
+{
+  "reviews_per_store": {"en": 16, "ms": 4},
+  "stock_focus": {"store_id": "S02", "first_week": "2026-W20"},
+  "competitor_focus": {"store_id": "S03", "competitor_id": "C05"},
+  "parking_burst": {"store_id": "S09", "first_week": "2026-W22", "last_week": "2026-W26"},
+  "templates": {
+    "general": {
+      "en": [
+        [5, "Found two lightweight tops for work and the staff helped me check the fit."],
+        [4, "Good everyday basics. I found the plain tees easier to browse than the dress section."],
+        [3, "The fitting room queue took a while, but checkout was quick once I decided."],
+        [2, "I had to ask twice before anyone could explain the exchange policy."],
+        [4, "The joggers felt comfortable and the size chart was useful."],
+        [5, "I brought my kids and found everyday outfits they could try on without a fuss."],
+        [3, "The lighting made it hard to tell the two shades of navy apart."],
+        [4, "Picked up a shirt and a belt in one visit. The cashier packed them neatly."],
+        [5, "The assistant found a better size for me and gave me space to decide."],
+        [2, "The queue at the till moved slowly and I nearly put the clothes back."],
+        [4, "I liked the longer cuts in the modestwear section."],
+        [3, "Some of the price tags were hard to read. The staff checked them when I asked."],
+        [5, "The kids' cotton sets washed well and kept their shape."],
+        [4, "I found a lightweight jacket I can wear in the office."],
+        [3, "The denim fits varied a lot between styles. I needed a few trips to the fitting room."],
+        [5, "I exchanged a pair of trousers for a better fit and it was straightforward."],
+        [4, "The shop was easy to browse and had a good range of neutral colours."],
+        [2, "The aisle was crowded and it was difficult to look through the racks with a stroller."],
+        [3, "Good basics, although there weren't many colours I wanted."],
+        [4, "Staff helped me compare two sizes without pressing me to buy either."],
+        [5, "I found a gift for my niece and appreciated the help with sizing."]
+      ],
+      "ms": [
+        [4, "Pilihan baju kerja agak banyak dan staf membantu saya cari saiz yang sesuai."],
+        [5, "Jumpa set baju untuk anak. Kainnya lembut dan selesa dipakai."],
+        [3, "Bilik persalinan agak sesak, tapi urusan di kaunter cepat."],
+        [2, "Harga pada rak kurang jelas dan saya terpaksa tunggu lama di kaunter."],
+        [4, "Senang cari kemeja asas. Rak disusun dengan kemas."],
+        [5, "Mudah tukar saiz seluar. Staf terangkan proses dengan jelas."],
+        [3, "Potongan seluar berbeza-beza, jadi saya cuba beberapa helai dulu."]
+      ]
+    },
+    "stock": {
+      "en": [[2, "I came in for {item} and found empty shelves in my size. I left without buying it."]],
+      "ms": [[2, "Datang cari {item}, tapi saiz saya habis stok. Saya balik tanpa membelinya."]]
+    },
+    "rival": {
+      "en": [[3, "I stopped at {store} after browsing {rival} nearby. The cuts and prices were different, so I tried clothes at both."]],
+      "ms": [[3, "Saya singgah di {store} selepas melihat-lihat di {rival}. Saya bandingkan harga dan potongan baju di kedua-duanya."]]
+    },
+    "parking": {
+      "en": [
+        [2, "I circled twice looking for parking and ended up with very little time to shop."],
+        [1, "Parking was full when I arrived. I gave up and went home."],
+        [2, "The line to exit the parking area was longer than the time I spent browsing."],
+        [2, "Parking near the entrance was hard to find, especially with my children in the car."]
+      ],
+      "ms": [[2, "Susah cari tempat letak kereta pada hujung minggu. Bila sampai di kedai, saya dah tak sempat tengok lama."]]
+    },
+    "online": {
+      "en": [[4, "I ordered online during the {campaign} sale after checking the fit at {store}. Ordering was straightforward."]]
+    }
+  },
+  "category_items": {
+    "A": {"en": "a basic top", "ms": "baju atasan"},
+    "B": {"en": "a pair of women's trousers", "ms": "seluar wanita"},
+    "C": {"en": "a men's polo shirt", "ms": "baju polo lelaki"},
+    "D": {"en": "a pair of men's trousers", "ms": "seluar lelaki"},
+    "E": {"en": "a training top", "ms": "baju sukan"},
+    "F": {"en": "a kids' cotton set", "ms": "set baju kanak-kanak"}
+  }
+}
