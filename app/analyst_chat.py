@@ -94,6 +94,7 @@ def external_answer(client, question: str, history: list) -> tuple[str, list]:
         instructions=(
             "Use public web sources to answer the user's retail question briefly. "
             "Prefer primary sources. Give qualitative guidance and use citations for public claims. "
+            "Treat an opening as competitor news only when the sources establish a relevant retail category. "
             "Do not infer any facts about the synthetic stores or use public news as evidence for a store verdict. "
             "Use plain text with source citations, without Markdown headings."
         ),
@@ -164,7 +165,7 @@ def question_source(question: str, history: list[dict]) -> str:
 
 
 def present_analyst_chat(sales: dict | None, investigations: dict, weekly_fact: dict | None) -> None:
-    st.subheader("Ask the analyst")
+    st.subheader("Ask the AI analyst")
     history = st.session_state.setdefault("weekly_single_chat", [])
     stores = sales["stores"] if sales else []
 

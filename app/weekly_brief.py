@@ -119,7 +119,7 @@ def present_key_events() -> None:
     snapshot = json.loads(Path(__file__).with_name("public_outlook_snapshot.json").read_text(encoding="utf-8"))
     st.subheader("Key events and competitor news")
     if snapshot["reference_week"] != current_window.isoformat():
-        st.caption("Ask the analyst for the latest Klang Valley events and retail news.")
+        st.caption("Ask the AI analyst for the latest Klang Valley events and retail news.")
         return
     items = []
     for item in snapshot["items"]:

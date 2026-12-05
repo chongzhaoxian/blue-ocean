@@ -22,8 +22,8 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert not app.radio and not app.expander
     assert [tab.label for tab in app.tabs] == ["Weekly overview", "Sales, map & stores"]
     overview, details = app.tabs
-    assert [heading.value for heading in overview.subheader][:2] == [
-        "Stores to focus on", "Key events and competitor news",
+    assert [heading.value for heading in overview.subheader] == [
+        "Stores to focus on", "Key events and competitor news", "Ask the AI analyst",
     ]
     assert not overview.get("column")
     assert len(overview.chat_input) == 1

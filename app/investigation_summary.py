@@ -16,8 +16,8 @@ CAUSE_LABELS = {
 }
 CAUSE_ACTIONS = {
     "online": (
-        "Hold off on promotions. Compare in-store and local online sales together against similar stores. "
-        "If there’s still a shortfall, investigate what’s driving it."
+        "Overall sales look okay. The review found no clear sales gap versus similar stores "
+        "once local online orders were included. Keep monitoring both channels."
     ),
     "stock": "Check shelf availability and trial a replenishment change in the affected categories.",
     "competition": "Check the rival’s offer and trial a focused response against matched stores.",
