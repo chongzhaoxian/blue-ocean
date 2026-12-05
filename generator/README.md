@@ -122,3 +122,16 @@ uv run python -m generator.calendar.build_calendar \
 | `moe_2024_25` | [2024/25 Ministry of Education academic calendar](https://www.moe.gov.my/storage/files/shares/Takwim/Takwim%20Persekolahan/Kalendar%20Akademik%20Tahun%202024%202025.pdf) |
 | `moe_2025_26` | [Revised 2025/26 Ministry of Education academic calendar](https://www.moe.gov.my/storage/files/shares/Takwim/Takwim%20Persekolahan/Kalendar%20Akademik%202025_2026%20%28Pindaan%29.pdf) |
 | `moe_2026` | [2026 Ministry of Education academic calendar](https://www.moe.gov.my/storage/files/shares/Takwim/Takwim%20Persekolahan/Kalendar%20Akademik%202026.pdf) |
+
+## Planted worlds and the offline run
+
+Run `uv run python -m generator.build_planted` to generate the demo, six judge
+worlds, and held-out world in the configured data folder. The builder reuses
+the synthetic review corpus across seeds. The delivery grid uses synthetic
+locations and placeholder demographic fields. These worlds are SYNTHETIC.
+
+Run `uv run python -m replay.fallback WORLD_DIRECTORY EMPTY_REPLAY_DIRECTORY`
+to generate the three demo replays, all judge-store replays, and the held-out
+store replays without an API. The fallback uses fixed tool selection, frozen
+review rules and a validated template summary. Each JSONL header records replay
+mode. Use a fresh output directory for a new batch.
