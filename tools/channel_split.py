@@ -45,7 +45,7 @@ def _online_weeks(credited: pd.DataFrame, cells: pd.DataFrame) -> pd.DataFrame:
 
 
 def _map_totals(
-    credited: pd.DataFrame, store_id: str, window: Window
+    credited: pd.DataFrame, cells: pd.DataFrame, store_id: str, window: Window
 ) -> tuple[list[dict], list[dict]]:
     start, end = (pd.Timestamp(date.fromisoformat(f"{window[key]}-1")) for key in ("start", "end"))
     iso_year = end.isocalendar().year
@@ -61,7 +61,12 @@ def _map_totals(
         value_rm=("value_rm", "sum"),
         n=("week_start", "nunique"),
     ).reset_index()
+    locations = ["cell_id", "lat", "lon"]
+    assigned = cells.loc[cells["store_id"].eq(store_id), locations]
+    totals = assigned.merge(totals, on=locations, how="left", validate="one_to_one")
+    totals["n"] = totals["n"].fillna(0).astype(int)
     totals["complete"] = totals["n"] == SCAN_WEEKS
+    totals = totals.astype(object).where(totals.notna(), None)
     dated["week"] = dated.pop("week_start").dt.strftime("%G-W%V")
     return totals.to_dict("records"), dated.to_dict("records")
 
@@ -103,7 +108,7 @@ def channel_split(
     comparable = pd.concat({"orders": order_gaps, "sales": sales_gaps}, axis=1).dropna()
     online_growth = review_interval(comparable["orders"], window)
     combined_gap = review_interval(comparable["sales"], window)
-    cell_totals, cell_weeks = _map_totals(credited, store_id, window)
+    cell_totals, cell_weeks = _map_totals(credited, cells, store_id, window)
     return {
         "call_id": call_id,
         "tool": "channel_split",

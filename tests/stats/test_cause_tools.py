@@ -215,3 +215,15 @@ def test_channel_keeps_dated_current_year_cell_totals(
         (scan_start - timedelta(weeks=1)).strftime("%G-W%V")
     ]
     assert AS_OF_WEEK not in dated
+
+
+def test_allocated_cell_with_no_observations_has_unavailable_totals(cause_world: Path) -> None:
+    with duckdb.connect(str(cause_world)) as connection:
+        connection.execute("INSERT INTO pub_cells VALUES ('unobserved', 3.15, 101.70)")
+    result = channel_split(cause_world, "target", call_id="missing-cell")
+    by_id = {cell["cell_id"]: cell for cell in result["details"]["cell_totals"]}
+    missing = by_id["unobserved"]
+    assert missing["n"] == 0
+    assert missing["orders"] is None
+    assert missing["value_rm"] is None
+    assert missing["complete"] is False
