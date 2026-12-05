@@ -31,7 +31,7 @@ The app expects these paths relative to that directory:
 | `calendar_events.csv` | Optional calendar override for the same export |
 | `asm_calendar_daily.csv` | Payday and mega-sale assumptions alongside calendar events |
 
-The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Month** and **Year** filters select reporting weeks by their ending dates and compare them with the matching weeks last year. Use the multi-select filters for stores, formats, and areas to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year comparison. Open store details from the table to see the latest reporting period’s generated evidence.
+The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Week ending** filter sets the sales totals and compares that week with the matching ISO week last year. The trend chart retains the recent weeks through the selected week. Use the multi-select filters for stores, formats, and areas to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year comparison. Open store details from the table to see the latest reporting period’s generated evidence.
 
 ### DuckDB worlds
 
@@ -75,8 +75,8 @@ labelled fixture example. A saved summary can be placed beside the log as
 `<run_id>.summary.txt`.
 
 The map and store list use the recorded holiday-aligned peer scan from a
-completed investigation bound to the selected world. Month and year filters
-change the sales comparison while the recorded scan keeps its own window.
+completed investigation bound to the selected world. The week filter changes
+the sales comparison while the recorded scan keeps its own window.
 Datasets without a matching scan show the flag status as unavailable.
 
 Expand **Reviewer decisions** to open the exact tool calls behind the finding and
@@ -87,3 +87,16 @@ With the environment already installed, you can restart the app on Windows witho
 ```powershell
 .\.venv\Scripts\python.exe -m streamlit run app/main.py
 ```
+
+## Ask the analyst
+
+**Store evidence** answers from saved inspections bound to the selected
+DuckDB. **Search the web** sends the public question and public-chat history
+without the store data, and shows links from the web search response. Both
+modes request GPT-6.2 Sol in Fast mode. The app loads the configured OpenAI
+credential only when a question is submitted.
+
+The overview includes a weekly performance brief using logged sales totals
+and verified review evidence, plus a separate current Kuala Lumpur event and
+competitor outlook. The outlook uses the local calendar week, independently
+of the synthetic reporting week.

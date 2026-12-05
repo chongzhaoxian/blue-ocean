@@ -28,8 +28,9 @@ def test_streamlit_embeds_the_existing_dashboard(monkeypatch, tmp_path):
     assert "<script defer src=" not in html
     assert "Business Intelligent Dashboard" in html
     assert '<span class="pill neutral">SYNTHETIC</span>' in html
-    assert 'id="performance-month"' in html
-    assert 'id="performance-year"' in html
+    assert 'id="performance-week"' in html
+    assert 'id="performance-month"' not in html
+    assert 'data-page="score"' not in html
     assert 'id="performance-${name}"' in html
     assert 'id="review-language"' in html
     assert html.index("const preview =") < html.index("function storeOverview(")

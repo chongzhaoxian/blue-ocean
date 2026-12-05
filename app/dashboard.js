@@ -88,23 +88,14 @@ const datePeriods = generated?.periods?.length ? generated.periods : [{ ending: 
 const availableWeeks = [...new Set(datePeriods.flatMap(({ recent }) => recent))].sort();
 const priorByWeek = new Map(datePeriods.flatMap(({ recent, prior }) =>
   recent.map((day, index) => [day, prior?.[index] ?? null])));
-const reportingMonths = [...new Set(availableWeeks.map((day) => addDays(day, 6).slice(0, 7)))];
-const monthEnd = (month) => {
-  const [year, number] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
-};
-let selectedMonth = reportingMonths.filter((month) => monthEnd(month) <= defaultEnding).at(-1) ??
-  reportingMonths.at(-1);
-const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
+const externalWeek = typeof selectedSalesWeek !== "undefined" && availableWeeks.includes(selectedSalesWeek);
+let selectedWeek = externalWeek ? selectedSalesWeek : availableWeeks.at(-1);
 function selectedPeriod() {
-  const recent = availableWeeks.filter((day) => addDays(day, 6).startsWith(selectedMonth));
-  const end = monthEnd(selectedMonth);
-  return { start: `${selectedMonth}-01`, ending: end < defaultEnding ? end : defaultEnding, recent,
-    prior: recent.map((day) => priorByWeek.get(day)) };
+  return { start: selectedWeek, ending: addDays(selectedWeek, 6), recent: [selectedWeek],
+    prior: [priorByWeek.get(selectedWeek) ?? null] };
 }
 let period = selectedPeriod();
 let sales = baseSales;
-const defaultPeriod = () => period.recent.length === weeklyDates.length && period.recent[0] === weeklyDates[0];
 
 function fixtureWeekSales(store) {
   let current = store.current;
@@ -118,28 +109,23 @@ function fixtureWeekSales(store) {
   });
 }
 
+function storeWeek(store, day) {
+  if (!generated) return fixtureWeekSales(store)[weeklyDates.indexOf(day)];
+  const current = store.history[day];
+  const priorDate = priorByWeek.get(day);
+  const prior = store.history[priorDate];
+  const comparable = current !== undefined && prior > 0 && (!store.opened || store.opened <= priorDate);
+  return { current: (current ?? 0) / 100, prior: comparable ? prior / 100 : null };
+}
+
 function salesForPeriod() {
-  if (!generated || !defaultPeriod()) {
-    return baseSales.map((store) => {
-      const fixture = generated ? null : fixtureWeekSales(store);
-      const recent = period.recent.map((day) => generated ? store.history[day] ?? null :
-        fixture[weeklyDates.indexOf(day)].current * 100);
-      const prior = period.recent.map((day, index) => generated ? store.history[period.prior[index]] ?? null :
-        fixture[weeklyDates.indexOf(day)].prior * 100);
-      const currentTotal = recent.reduce((sum, amount) => sum + (amount ?? 0), 0);
-      const priorTotal = prior.reduce((sum, amount) => sum + (amount ?? 0), 0);
-      const comparable = priorTotal > 0 && recent.every((amount) => amount !== null) &&
-        prior.every((amount) => amount !== null) && (!generated || !store.opened || store.opened <= period.prior[0]);
-      return {
-        ...store, current: currentTotal / 100, prior: comparable ? priorTotal / 100 : null,
-        change: comparable ? (currentTotal - priorTotal) / priorTotal * 100 : null,
-        weeks: recent.map((amount, index) => ({
-          current: (amount ?? 0) / 100, prior: comparable ? prior[index] / 100 : null,
-        })),
-      };
-    });
-  }
-  return baseSales;
+  return baseSales.map((store) => {
+    const week = storeWeek(store, selectedWeek);
+    return {
+      ...store, ...week, weeks: [week],
+      change: week.prior === null ? null : (week.current - week.prior) / week.prior * 100,
+    };
+  });
 }
 
 function matchesStoreFilters(store) {
@@ -159,17 +145,19 @@ function totals(stores) {
     flagged: stores.filter((store) => store.flagged).length };
 }
 
+function recentTrendWeeks() {
+  return availableWeeks.filter((day) => day <= selectedWeek).slice(-(generated?.windowWeeks ?? weeklyDates.length));
+}
+
 function trendRows() {
   const scope = scopedSales();
-  if (generated && scope.length === sales.length && defaultPeriod()) return generated.weeks;
-  return period.recent.map((_, index) => {
-      const current = scope.reduce((sum, store) => sum + store.weeks[index].current, 0);
-      const previous = scope.map((store) => {
-        if (!generated || scope.length < sales.length) return store.weeks[index].prior;
-        const cents = store.history[period.prior[index]];
-        return cents === undefined ? null : cents / 100;
-      }).filter((value) => value !== null);
-      return { current, prior: previous.length ? previous.reduce((sum, value) => sum + value, 0) : null };
+  return recentTrendWeeks().map((day) => {
+    const values = scope.map((store) => storeWeek(store, day));
+    const previous = values.filter(({ prior }) => prior !== null);
+    return {
+      day, current: values.reduce((sum, value) => sum + value.current, 0),
+      prior: previous.length ? previous.reduce((sum, value) => sum + value.prior, 0) : null,
+    };
   });
 }
 
@@ -183,8 +171,6 @@ const status = (flag) => flag ? '<span class="pill amber">● Flagged</span>'
   : `<span class="pill neutral">${flag === null ? "Scan unavailable" : "No unusual gap"}</span>`;
 const heading = (title, description, extra = "") => `<div class="heading"><div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;
 const weekEnding = (index) => openingDate(addDays(period.recent[index], 6));
-const weekOfMonth = (index) => `Week ${Math.ceil(Number(addDays(period.recent[index], 6).slice(-2)) / 7)}`;
-const historicalEvidence = () => generated && !defaultPeriod();
 
 const mapPoint = (store) => store.map_reference ?? store;
 const hasMapPoint = ({ lat, lon }) => Number.isFinite(lat) && Number.isFinite(lon);
@@ -396,13 +382,13 @@ function overallTrend() {
   return `<section class="panel detail overall-trend" aria-labelledby="overall-trend-title">
     <h3 id="overall-trend-title">Weekly in-store sales</h3>
     ${generated ? "" : "<p>Illustrative weekly breakdown of the fixture totals.</p>"}
-    <div class="chart-legend"><span class="legend-store">Current period</span><span class="legend-peer">Same weeks last year</span></div>
+    <div class="chart-legend"><span class="legend-store">Current weeks</span><span class="legend-peer">Matching weeks last year</span></div>
     <div class="overall-chart-scroll"><canvas id="overall-trend" width="960" height="250" role="img"
       aria-label="Weekly in-store sales in ringgit, comparing the current period with the same weeks last year."></canvas></div>
     <details><summary>Weekly sales values</summary>
-      <table><thead><tr><th scope="col">Week of month</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
-      <tbody>${rows.map(({ current, prior }, index) =>
-        `<tr><th scope="row">${weekOfMonth(index)}</th><td>${salesAmount(current)}</td><td>${prior === null ? "—" : salesAmount(prior)}</td></tr>`).join("")}</tbody></table>
+      <table><thead><tr><th scope="col">Week ending</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
+      <tbody>${rows.map(({ day, current, prior }) =>
+        `<tr><th scope="row">${openingDate(addDays(day, 6))}</th><td>${salesAmount(current)}</td><td>${prior === null ? "—" : salesAmount(prior)}</td></tr>`).join("")}</tbody></table>
     </details>
   </section>`;
 }
@@ -416,15 +402,9 @@ function multiSelect(name, label, options, selected) {
 }
 
 function overviewFilters() {
-  const year = selectedMonth.slice(0, 4);
-  const month = selectedMonth.slice(5);
-  const years = [...new Set(reportingMonths.map((period) => period.slice(0, 4)))].reverse();
-  const months = reportingMonths.filter((period) => period.startsWith(year)).map((period) => period.slice(5));
   return `<div class="overview-filters">
-    <label>Month <select id="performance-month">${months.map((value) =>
-      `<option value="${value}"${value === month ? " selected" : ""}>${monthName.format(new Date(`${year}-${value}-01`))}</option>`).join("")}</select></label>
-    <label>Year <select id="performance-year">${years.map((value) =>
-      `<option${value === year ? " selected" : ""}>${value}</option>`).join("")}</select></label>
+    ${externalWeek ? "" : `<label>Week ending <select id="performance-week">${[...availableWeeks].reverse().map((day) =>
+      `<option value="${html(day)}"${day === selectedWeek ? " selected" : ""}>${openingDate(addDays(day, 6))}</option>`).join("")}</select></label>`}
     ${multiSelect("store", "Stores", baseSales.map(({ id, name }) => [id, name || id]), state.scope)}
     ${multiSelect("format", "Store format", storeFormats.map((format) => [format, formatLabel(format)]), state.format)}
     ${multiSelect("area", "Area", areas.map((area) => [area, area]), state.area)}
@@ -435,14 +415,13 @@ function scan() {
   const scope = scopedSales();
   const overall = totals(scope);
   const single = scope.length === 1 ? scope[0] : null;
-  const window = period.recent.length === 1 ? "selected week" : "selected weeks";
-  return `${heading("Store performance overview", `In-store sales for the ${window} vs. the same weeks last year.`)}
+  return `${heading("Weekly store performance", `Week ending ${openingDate(period.ending)} compared with the same week last year.`)}
     ${overviewFilters()}
     <div class="map-context-layout">${storeLocations()}<div class="overview-sidebar">${calendarPanel()}${areaPerformance()}</div></div>
     <section aria-labelledby="overall-heading">
       <h2 class="section-heading" id="overall-heading">${single ? `${html(single.name || single.id)} performance` : "Overall performance"}</h2>
       <div class="summary">
-        <article><span>Current sales</span><strong>${salesAmount(overall.current)}</strong><small>${scope.length === 1 ? "Selected store" : `${scope.length} stores`}</small></article>
+        <article><span>Sales this week</span><strong>${salesAmount(overall.current)}</strong><small>${scope.length === 1 ? "Selected store" : `${scope.length} stores`}</small></article>
         <article><span>Year-over-year change</span><strong class="${overall.change < 0 ? "negative" : "teal-text"}">${percent(overall.change)}</strong><small>Same stores open in both periods</small></article>
         <article><span>${single ? "Investigation status" : "Stores needing attention"}</span>
           <strong class="amber-text">${hasPeerScan ? single ? single.flagged ? "Flagged" : "No unusual gap" : `${overall.flagged} of ${scope.length}` : "Unavailable"}</strong>
@@ -553,8 +532,8 @@ function storeOverview() {
       <table><thead><tr><th scope="col">Week ending</th><th scope="col">Current sales</th><th scope="col">Last year</th></tr></thead>
       <tbody>${weeks.map(({ current, prior }, index) => `<tr><th scope="row">${weekEnding(index)}</th>
         <td>${trace("scan", salesAmount(current))}</td><td>${prior === null ? "—" : trace("scan", salesAmount(prior))}</td></tr>`).join("")}</tbody></table></section>
-      ${historicalEvidence() && (store.online || store.stockouts || store.competitors) ?
-        `<section class="panel detail"><p>Catchment and stockout evidence covers the reporting period ending ${openingDate(defaultEnding)}.</p></section>` : ""}
+      ${(store.online || store.stockouts || store.competitors) ?
+        `<section class="panel detail"><p>Catchment and stockout evidence covers the wider reporting period ending ${openingDate(defaultEnding)}.</p></section>` : ""}
       ${storeEvidence(store)}
       ${customerReviews([store])}`;
   }
@@ -606,21 +585,6 @@ function investigationTimeline() {
     <dl class="events"><dt>${trace("trend", onset)}</dt><dd>Estimated start of the decline</dd>
     <dt>${trace("event", opening)}</dt><dd>Rival opening</dd>
     <dt>Data check</dt><dd>${trace("quality", preview.calls.quality.details.message)}</dd></dl></section>`;
-}
-
-function scorecard() {
-  const outcomes = ["Correct finds", "Honest inconclusive", "Confidently wrong", "Missed", "Scan false alarms"];
-  const scenarios = ["Shift to online", "Stock problem", "Competition", "Weak competition", "No planted cause", "Unknown cause"];
-  const rows = (labels) => labels.map((label) => `<tr><td>${label}</td><td>—</td></tr>`).join("");
-  return `${heading("Scorecard", "Review recovery across synthetic worlds and compare the judge run with its answer.")}
-    <section class="panel detail"><h2>Statistics path, no language model</h2><p>Confidently-wrong bound · awaiting saved scorecard</p></section>
-    <div class="split">
-      <section class="panel detail"><h2>Held-out agent outcomes</h2>
-        <table><thead><tr><th scope="col">Outcome</th><th scope="col">Count</th></tr></thead><tbody>${rows(outcomes)}</tbody></table></section>
-      <section class="panel detail"><h2>Recovery by scenario</h2>
-        <table><thead><tr><th scope="col">Scenario</th><th scope="col">Recovery</th></tr></thead><tbody>${rows(scenarios)}</tbody></table></section>
-    </div>
-    <section class="panel detail"><h2>Judge reveal</h2><p>A saved judge run and its scorecard output are required for the reveal.</p><button class="button" disabled>Reveal answer</button></section>`;
 }
 
 function calendarPanel() {
@@ -679,8 +643,8 @@ function drawOverallTrend() {
     ctx.stroke();
   }
   ctx.textAlign = "center";
-  rows.forEach((_, index) => {
-    ctx.fillText(weekOfMonth(index), x(index), frame.bottom + 19);
+  rows.forEach(({ day }, index) => {
+    ctx.fillText(openingDate(addDays(day, 6)).replace(/ \d{4}$/, ""), x(index), frame.bottom + 19);
   });
   for (const [key, color] of [["prior", "#617c9b"], ["current", "#153BB2"]]) {
     ctx.strokeStyle = color;
@@ -784,7 +748,7 @@ function render() {
     if (button === active) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
-  const screens = { scan, store: storeOverview, score: scorecard };
+  const screens = { scan, store: storeOverview };
   page.innerHTML = screens[state.page]();
   if (state.page === "scan") {
     renderRows();
@@ -884,17 +848,12 @@ page.addEventListener("submit", (event) => {
 page.addEventListener("change", (event) => {
   if (event.target.dataset?.filterGroup) {
     updateSelection(event.target.dataset.filterGroup, event.target.value, true);
-  } else if (event.target.id === "performance-month" || event.target.id === "performance-year") {
-    const id = event.target.id;
-    const [year, month] = selectedMonth.split("-");
-    const targetYear = id === "performance-year" ? event.target.value : year;
-    const targetMonth = `${targetYear}-${id === "performance-month" ? event.target.value : month}`;
-    selectedMonth = reportingMonths.includes(targetMonth) ? targetMonth :
-      reportingMonths.filter((value) => value.startsWith(targetYear)).at(-1);
+  } else if (event.target.id === "performance-week") {
+    selectedWeek = event.target.value;
     period = selectedPeriod();
     if (eventYears.includes(period.ending.slice(0, 4))) calendarYear = period.ending.slice(0, 4);
     render();
-    page.querySelector(`#${id}`).focus({ preventScroll: true });
+    page.querySelector("#performance-week").focus({ preventScroll: true });
   } else if (event.target.id === "review-language") {
     state.reviewLanguage = event.target.value;
     render();

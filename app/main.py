@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -15,23 +16,7 @@ from config.constants import DATA_DIR, SEEDS
 APP_DIR = Path(__file__).resolve().parent
 
 
-def dashboard_html(
-    generated_sales: dict | None = None, calendar_file: Path | None = None, *, world_sha256: str | None = None,
-) -> str:
-    """Inline the dashboard's local assets for Streamlit's iframe."""
-    template = (APP_DIR / "index.html").read_text(encoding="utf-8")
-    css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
-    if generated_sales is None:
-        data_script = (APP_DIR.parent / "fixtures" / "ui-preview.js").read_text(encoding="utf-8")
-    else:
-        payload = json.dumps(with_map_references(generated_sales)).replace("<", "\\u003c")
-        data_script = f"const generatedSales = {payload};"
-    dashboard = (APP_DIR / "dashboard.js").read_text(encoding="utf-8")
-
-    template = template.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
-    for source in ("../fixtures/ui-preview.js", "dashboard.js"):
-        template = template.replace(f'<script defer src="{source}"></script>', "")
-    calendar = json.dumps(dashboard_calendar(calendar_file)).replace("<", "\\u003c")
+def dashboard_investigations(world_sha256: str | None) -> dict:
     runs = os.environ.get("BO_RUNS_DIR")
     if runs:
         directory = Path(runs).expanduser()
@@ -44,10 +29,35 @@ def dashboard_html(
     else:
         sample = APP_DIR.parent / "replay" / "s05-demo-seed-fixture.jsonl"
         investigations = load_investigations([sample], fixture=True)
+    return investigations
+
+
+def dashboard_html(
+    generated_sales: dict | None = None, calendar_file: Path | None = None, *,
+    world_sha256: str | None = None, sales_week: str | None = None, embedded: bool = False,
+) -> str:
+    """Inline the dashboard's local assets for Streamlit's iframe."""
+    template = (APP_DIR / "index.html").read_text(encoding="utf-8")
+    css = (APP_DIR / "styles.css").read_text(encoding="utf-8")
+    if embedded:
+        template = template.replace("<body>", '<body class="embedded-dashboard">')
+    if generated_sales is None:
+        data_script = (APP_DIR.parent / "fixtures" / "ui-preview.js").read_text(encoding="utf-8")
+    else:
+        payload = json.dumps(with_map_references(generated_sales)).replace("<", "\\u003c")
+        data_script = f"const generatedSales = {payload};"
+    dashboard = (APP_DIR / "dashboard.js").read_text(encoding="utf-8")
+
+    template = template.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
+    for source in ("../fixtures/ui-preview.js", "dashboard.js"):
+        template = template.replace(f'<script defer src="{source}"></script>', "")
+    calendar = json.dumps(dashboard_calendar(calendar_file)).replace("<", "\\u003c")
+    investigations = dashboard_investigations(world_sha256)
     reviewed = json.dumps(investigations).replace("<", "\\u003c")
     scripts = (
         f"<script>\n{data_script}\nconst calendarData = {calendar};\n"
-        f"const investigationData = {reviewed};\n</script>\n"
+        f"const investigationData = {reviewed};\n"
+        f"const selectedSalesWeek = {json.dumps(sales_week)};\n</script>\n"
         f"<script>\n{dashboard}\n</script>"
     )
     return template.replace("</body>", f"{scripts}\n</body>")
@@ -84,7 +94,29 @@ if __name__ == "__main__":
     except (duckdb.Error, OSError, ValueError) as error:
         st.error(f"Could not load generated data: {error}")
     else:
-        st.iframe(
-            dashboard_html(sales, calendar_file, world_sha256=world_sha256),
-            height="content", alt="Blue Ocean store performance dashboard",
+        st.html(APP_DIR / "workspace.css")
+        st.html(
+            '<header class="blue-ocean-masthead"><strong>Blue Ocean</strong>'
+            '<span>Regional retail intelligence</span><small>SYNTHETIC</small></header>'
         )
+        overview, analyst = st.tabs(("Weekly overview", "Ask the analyst"),
+                                    key="blue_ocean_workspace", on_change="rerun")
+        if analyst.open:
+            from app.analyst_chat import present_analyst_chat
+
+            with analyst:
+                present_analyst_chat(sales, dashboard_investigations(world_sha256))
+        else:
+            with overview:
+                week = None
+                if sales is not None and sales.get("periods"):
+                    from app.weekly_brief import iso_week, present_weekly_brief
+
+                    weeks = sorted({day for period in sales["periods"] for day in period["recent"]}, reverse=True)
+                    week = st.selectbox("Reporting week", weeks,
+                                        format_func=lambda value: iso_week(date.fromisoformat(value)))
+                    present_weekly_brief(sales, week, dashboard_investigations(world_sha256))
+                st.iframe(
+                    dashboard_html(sales, calendar_file, world_sha256=world_sha256, sales_week=week, embedded=True),
+                    height="content", alt="Blue Ocean store performance dashboard",
+                )

@@ -276,3 +276,6 @@ pre { clear: both; padding: 12px; background: #f4f7fa; overflow: auto; max-heigh
   .area-summary { grid-template-columns: 1fr; }
   .panel-heading { flex-wrap: wrap; }
 }
+
+.embedded-dashboard .topbar, .embedded-dashboard .page-nav { display: none; }
+.embedded-dashboard main { max-width: none; padding: 0 0 18px; }
