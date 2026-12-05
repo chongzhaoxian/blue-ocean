@@ -107,3 +107,38 @@ def test_conflicting_category_measurements_set_aside_the_whole_week(world_path: 
     assert result["details"]["conflicting_store_weeks"] == [{"store_id": STORE, "week": "2026-W02"}]
     assert sales["category"].tolist() == ["A", "B"]
     assert sales["value_rm"].sum() == 20
+
+
+SHARED_FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "world_fixture.duckdb"
+
+
+@pytest.mark.skipif(not SHARED_FIXTURE.is_file(), reason="The shared F-A fixture has not landed.")
+def test_shared_fixture_duplicate_is_reported_and_repaired() -> None:
+    original = SHARED_FIXTURE.read_bytes()
+    result = data_check(SHARED_FIXTURE, call_id="shared-fixture-data-check")
+
+    assert result["call_id"] == "shared-fixture-data-check"
+    affected_weeks = result["details"]["duplicate_store_weeks"]
+    assert len(affected_weeks) == 1
+    assert result["details"]["conflicting_store_weeks"] == []
+    record = affected_weeks[0]
+    monday = date.fromisoformat(f"{record['week']}-1")
+    with duckdb.connect(str(SHARED_FIXTURE), read_only=True) as connection:
+        original_rows, original_categories = connection.execute(
+            """
+            SELECT count(*), count(DISTINCT category)
+            FROM syn_sales
+            WHERE store_id = ? AND week_start = ?
+            """,
+            [record["store_id"], monday],
+        ).fetchone()
+        cleaned_sales = read_clean_sales(connection)
+
+    affected_rows = cleaned_sales.loc[
+        cleaned_sales["store_id"].eq(record["store_id"])
+        & cleaned_sales["week_start"].dt.date.eq(monday)
+    ]
+    assert original_categories > 1
+    assert len(affected_rows) == affected_rows["category"].nunique() == original_categories
+    assert record["removed_rows"] == original_rows - original_categories > 0
+    assert SHARED_FIXTURE.read_bytes() == original
