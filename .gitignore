@@ -1,0 +1,18 @@
+# Local credentials and environments
+.env
+.env.*
+.venv/
+
+# Local data and generated output
+/raw/
+/worlds/
+/sealed/
+/runs/
+
+# Python and macOS artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.DS_Store

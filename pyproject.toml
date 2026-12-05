@@ -1,0 +1,23 @@
+[project]
+name = "blue-ocean"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "openai-agents",
+    "pandas",
+    "duckdb",
+    "statsmodels",
+    "geopandas",
+    "shapely",
+    "streamlit",
+    "pydeck",
+    "matplotlib",
+    "pytest",
+    "python-dotenv",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
