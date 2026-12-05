@@ -1,6 +1,6 @@
 # Day plan: who does what on 5 Dec (team Blue Ocean, draft 1, 3 Dec 2026)
 
-This plan builds on spec.md, data-dictionary.md and planted-scenarios.md. Times follow the organisers' agenda: doors 7:45am, Wi-Fi and Codex activation 8:15am, opening ceremony 9:00am, hacking from 10:00am, working lunch at 12:00, **submission deadline 4:30pm**, round one judging from 4:35pm, final round for the top 5 at 7:00pm.
+This plan builds on spec.md, data-dictionary.md and planted-scenarios.md. Hacking begins at 10:00am and working lunch is at 12:00. Plan for the **4:30pm submission cutoff** and be ready for judging at 4:35pm (round one) and 7:00pm (top-five final). The organiser materials list different times. See the [organiser briefing summary](organiser-briefing.md) for the differences and confirmed pitch format.
 
 ## Roles
 | Role | Owns | Suggested fit |
@@ -45,7 +45,7 @@ Only the owner's Codex tasks edit a folder. The full table is in briefs/AGENTS-d
 | **4:00pm submission freeze** | C submits by 4:15pm, after the owner's yes (deadline 4:30pm). Everyone checks the doc and the repo link opens | | | |
 | 4:15-4:35pm | One last run-through; the replay ready on one laptop and the video on another | | | |
 | 4:30pm | Tag the submitted commit; present from that tag. Push nothing to main after 4:30pm unless the organisers allow it | | | |
-| 4:35pm onward | Round one judging: [names] stay at the table throughout (its length is not published). If we reach the top 5: test on the stage display and enlarge fonts; add the round-one judges' questions to the Q&A; one timed rehearsal in the confirmed format after dinner; present at 7:00pm | | | |
+| Judging (ready by 4:35pm) | Round one is in an assigned breakout room: 6-minute demo and 2-minute Q&A. If we reach the top 5: test on the stage display, enlarge fonts, and rehearse a 6-minute demo plus 4-minute Q&A. Be ready by 7:00pm for the final and follow the on-site schedule | | | |
 
 ## How each person uses Codex
 - Run 2 or 3 Codex tasks in parallel, each in its own worktree (choose Worktree in the Codex app). Start each from a short written brief that names its files, interface and tests.
