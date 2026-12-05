@@ -59,7 +59,7 @@ async def run_analyst(
         def check_envelope(**arguments: Any) -> ToolEnvelope:
             result = bound_tools[name](**arguments)
             payload = result.model_dump() if isinstance(result, ToolEnvelope) else dict(result)
-            evidence = ToolEnvelope.model_validate({**payload, "call_id": arguments["call_id"]})
+            evidence = ToolEnvelope.model_validate(payload)
             if evidence.tool != name:
                 raise ValueError(f"{name} returned an envelope for {evidence.tool}")
             return evidence
