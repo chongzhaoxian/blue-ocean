@@ -76,6 +76,8 @@ async def run_investigation(
                     finding.run_id, finding.store_id, finding.cause,
                 ):
                     raise ValueError("reviewed finding does not match the investigation")
+                if reviewed.verdict is None:
+                    continue
                 finding = final_finding
                 reviewed = reviewed.verdict
             verdict = Verdict.model_validate(reviewed)
