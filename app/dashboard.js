@@ -4,7 +4,6 @@ const navigation = [...document.querySelectorAll("[data-page]")];
 const state = { page: "scan", store: "S05", scope: new Set(), filter: "all", area: new Set(), format: new Set(),
   query: "", openFilter: "", reviewLanguage: "" };
 const generated = typeof generatedSales !== "undefined" ? generatedSales : null;
-const threshold = generated?.threshold ?? 5;
 const source = generated?.source ?? preview.scanSource;
 const asOf = generated?.asOf ?? preview.asOf;
 const calendar = typeof calendarData !== "undefined" ? calendarData : { events: [] };
@@ -63,9 +62,14 @@ const baseSales = generated?.stores ?? preview.stores.map(([id, area, change], i
   const [size_band, store_format] = fixtureFormats[storeIndex] ?? [];
   return { id, name: `Store ${id.slice(1)}`, area, prior, current, lat, lon, size_band, store_format,
     opened: fixtureOpeningDates[storeIndex],
-    change: (current - prior) / prior * 100,
-    flagged: Math.abs(current - prior) * 100 > prior * threshold };
+    change: (current - prior) / prior * 100 };
 });
+const peerScan = investigations.peer_scan;
+const peerRows = peerScan?.details?.stores;
+const peerFlags = new Map(Array.isArray(peerRows) ? peerRows.map((row) => [row?.store_id, row]) : []);
+const hasPeerScan = Boolean(peerScan && peerScan.fixture === !generated &&
+  peerFlags.size === baseSales.length && peerRows.length === baseSales.length &&
+  baseSales.every(({ id }) => typeof peerFlags.get(id)?.flagged === "boolean"));
 const areas = [...new Set(baseSales.map(({ area }) => area))];
 const storeFormat = ({ store_format }) => store_format?.trim().toLowerCase() || "unavailable";
 const formatLabel = (format) => formatIcons.get(format)?.label ?? (format === "unavailable" ? "Unspecified" : format);
@@ -129,7 +133,6 @@ function salesForPeriod() {
       return {
         ...store, current: currentTotal / 100, prior: comparable ? priorTotal / 100 : null,
         change: comparable ? (currentTotal - priorTotal) / priorTotal * 100 : null,
-        flagged: comparable ? Math.abs(currentTotal - priorTotal) * 100 > priorTotal * threshold : null,
         weeks: recent.map((amount, index) => ({
           current: (amount ?? 0) / 100, prior: comparable ? prior[index] / 100 : null,
         })),
@@ -153,7 +156,7 @@ function totals(stores) {
   const matchedCurrent = comparable.reduce((sum, store) => sum + store.current, 0);
   const current = stores.reduce((sum, store) => sum + store.current, 0);
   return { prior, current, change: prior ? (matchedCurrent - prior) / prior * 100 : null,
-    comparable: comparable.length, flagged: stores.filter((store) => store.flagged).length };
+    flagged: stores.filter((store) => store.flagged).length };
 }
 
 function trendRows() {
@@ -177,7 +180,7 @@ const percent = (value) => value == null ? "—" : `${value < 0 ? "−" : value 
 const range = (low, high) => `${percent(low)} to ${percent(high)}`;
 const trace = (id, label) => `<button class="trace-link" data-trace="${id}">${html(label)}</button>`;
 const status = (flag) => flag ? '<span class="pill amber">● Flagged</span>'
-  : `<span class="pill neutral">${flag === null ? "YoY unavailable" : "No flag"}</span>`;
+  : `<span class="pill neutral">${flag === null ? "Scan unavailable" : "No unusual gap"}</span>`;
 const heading = (title, description, extra = "") => `<div class="heading"><div><h1>${title}</h1><p>${description}</p></div>${extra}</div>`;
 const weekEnding = (index) => openingDate(addDays(period.recent[index], 6));
 const weekOfMonth = (index) => `Week ${Math.ceil(Number(addDays(period.recent[index], 6).slice(-2)) / 7)}`;
@@ -207,7 +210,7 @@ function storeLocations() {
     const size = size_band || "Unavailable";
     const yoy = percent(change);
     const openedLabel = openingDate(opened);
-    const flagLabel = flagged === null ? "YoY unavailable" : flagged ? "Flagged" : "No flag";
+    const flagLabel = flagged === null ? "Peer scan unavailable" : flagged ? "Flagged by peer scan" : "No unusual gap";
     const label = `${name || id}${area_name ? `, ${area_name}` : ""}${map_reference ? ", public mall reference" : ""}, size band ${size}, ${format.label}, opened ${openedLabel}, YoY change ${yoy}, ${flagLabel}`;
     const x = position(lon, west, east);
     const y = 100 - position(lat, south, north);
@@ -228,8 +231,8 @@ function storeLocations() {
   return `<section class="panel location-panel" aria-labelledby="location-title">
     <div class="panel-heading"><div><h2 id="location-title">Store locations</h2>
     <p>Klang Valley · ${hasReferences ? "Public mall references for synthetic stores" : generated ? "Synthetic store coordinates" : "Illustrative locations"}</p></div>
-    <div class="location-legend"><span><i class="legend-flagged"></i> Flagged</span><span><i></i> No flag</span>
-      ${sales.some(({ flagged }) => flagged === null) ? '<span><i class="legend-unavailable"></i> YoY unavailable</span>' : ""}</div></div>
+    <div class="location-legend">${hasPeerScan ? '<span><i class="legend-flagged"></i> Flagged by peer scan</span><span><i></i> No unusual gap</span>' :
+      '<span><i class="legend-unavailable"></i> Peer scan unavailable</span>'}</div></div>
     <div class="location-plot" aria-label="Store location map">
       <div class="map-tiles" aria-hidden="true"></div>
       <span class="map-north" aria-hidden="true">↑ N</span>${markers}
@@ -383,7 +386,7 @@ function areaPerformance() {
       const group = sales.filter((store) => store.area === area && matchesStoreFilters(store));
       const total = totals(group);
       return `<article><div><h3>${html(area)}</h3><small>${salesAmount(total.current)} current sales</small></div>
-        <div class="area-change"><strong class="${total.change < 0 ? "negative" : "teal-text"}">${percent(total.change)}</strong><small>${total.flagged} of ${total.comparable} comparable stores flagged</small></div></article>`;
+        <div class="area-change"><strong class="${total.change < 0 ? "negative" : "teal-text"}">${percent(total.change)}</strong>${hasPeerScan ? `<small>${total.flagged} of ${group.length} flagged by peer scan</small>` : ""}</div></article>`;
     }).join("")}</div>
   </section>`;
 }
@@ -441,9 +444,9 @@ function scan() {
       <div class="summary">
         <article><span>Current sales</span><strong>${salesAmount(overall.current)}</strong><small>${scope.length === 1 ? "Selected store" : `${scope.length} stores`}</small></article>
         <article><span>Year-over-year change</span><strong class="${overall.change < 0 ? "negative" : "teal-text"}">${percent(overall.change)}</strong><small>Same stores open in both periods</small></article>
-        <article><span>${single ? "Flag status" : "Flagged stores"}</span>
-          <strong class="amber-text">${single ? single.flagged === null ? "Unavailable" : single.flagged ? "Flagged" : "No flag" : `${overall.flagged} of ${overall.comparable}`}</strong>
-          <small>Flagged when sales rise or fall by more than ${threshold}% vs. last year</small></article>
+        <article><span>${single ? "Investigation status" : "Stores needing attention"}</span>
+          <strong class="amber-text">${hasPeerScan ? single ? single.flagged ? "Flagged" : "No unusual gap" : `${overall.flagged} of ${scope.length}` : "Unavailable"}</strong>
+          <small>${hasPeerScan ? trace("peer-scan", `${peerScan.fixture ? "Fixture peer scan" : "Recorded peer scan"} · through ${peerScan.window?.end ?? "latest available week"}`) : "No matching recorded peer scan for this dataset"}</small></article>
       </div>
       <div class="sales-overview-layout">${overallTrend()}${storePerformanceTable()}</div>
     </section>
@@ -454,9 +457,9 @@ function storePerformanceTable() {
   return `<section class="panel scan-panel">
       <div class="panel-heading"><h2>Store performance</h2><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search stores" aria-label="Search stores" value="${html(state.query)}"></label></div>
       <div class="filters" aria-label="Filter by flag status">
-        ${[["all", "All stores"], ["flagged", "Flagged"], ["clear", "No flag"]].map(([id, label]) => `<button data-filter="${id}" aria-pressed="${state.filter === id}">${label}</button>`).join("")}
+        ${(hasPeerScan ? [["all", "All stores"], ["flagged", "Flagged"], ["clear", "No unusual gap"]] : [["all", "All stores"]]).map(([id, label]) => `<button data-filter="${id}" aria-pressed="${state.filter === id}">${label}</button>`).join("")}
       </div>
-      <div class="table-scroll"><table><thead><tr><th>Store name</th><th>Store format</th><th>Area</th><th>Opening date</th><th>YoY change</th><th>Status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th>Store name</th><th>Store format</th><th>Area</th><th>Opening date</th><th>YoY change</th>${hasPeerScan ? "<th>Peer gap</th>" : ""}<th>Peer scan status</th></tr></thead><tbody id="store-rows"></tbody></table></div>
       <div class="table-footer" id="table-count" aria-live="polite"></div>
     </section>`;
 }
@@ -471,8 +474,9 @@ function renderRows() {
     <td>${html(formatLabel(storeFormat({ store_format })))}</td><td>${html(area)}${area_name ? `<small>${html(area_name)}</small>` : ""}</td>
     <td class="opening-date">${opened ? openingDate(opened) : "—"}</td>
     <td><strong class="${change < 0 ? "negative" : "teal-text"}">${percent(change)}</strong></td>
+    ${hasPeerScan ? `<td>${peerGap(id)}</td>` : ""}
     <td>${flagged ? `<button class="pill amber flag-link" data-store="${html(id)}" aria-label="View flagged store ${html(id)}">Flagged ↗</button>` : status(flagged)}</td></tr>`
-  ).join("") || '<tr><td colspan="6">No stores match these filters.</td></tr>';
+  ).join("") || `<tr><td colspan="${hasPeerScan ? 7 : 6}">No stores match these filters.</td></tr>`;
   document.querySelector("#table-count").textContent = `Showing ${rows.length} of ${scope.length} stores`;
 }
 
@@ -526,15 +530,22 @@ function storeEvidence(store) {
     ${stockPanel}`;
 }
 
+function peerGap(id) {
+  const gap = peerFlags.get(id)?.aligned_gap;
+  return Number.isFinite(gap) ? percent(gap * 100) : "—";
+}
+
 function storeOverview() {
   const store = sales.find(({ id }) => id === state.store);
   const { id, area, opened, prior, current, change, flagged, weeks } = store;
   const overview = `${heading(html(store.name || id), html([area, store.area_name].filter(Boolean).join(" · ")), '<button class="button" data-go="scan">← Performance overview</button>')}
-    <section class="panel detail"><div class="detail-header"><h2>Year-over-year sales</h2>${status(flagged)}</div>
+    <section class="panel detail"><div class="detail-header"><h2>Year-over-year sales</h2></div>
       <p>Reporting period ending ${openingDate(period.ending)}</p>
       <dl><dt>Opening date</dt><dd>${openingDate(opened)}</dd>
       <dt>Current sales</dt><dd>${trace("scan", salesAmount(current))}</dd><dt>Last year</dt><dd>${prior === null ? "Unavailable" : trace("scan", salesAmount(prior))}</dd>
-      <dt>Change</dt><dd>${trace("scan", percent(change))}</dd></dl></section>`;
+      <dt>Change</dt><dd>${trace("scan", percent(change))}</dd></dl></section>
+    ${hasPeerScan ? `<section class="panel detail"><div class="detail-header"><h2>Holiday-aligned peer scan</h2>${status(flagged)}</div>
+      <p>Sales gap versus peers ${peerGap(id)} · ${trace("peer-scan", "Scan evidence")}</p></section>` : ""}`;
   if (generated) {
     return `${overview}
       <section aria-labelledby="store-findings-title"><h2 class="section-heading" id="store-findings-title">Store findings</h2>${reviewedFindings(store)}</section>
@@ -762,7 +773,9 @@ function drawMap() {
 function render() {
   mapResize?.disconnect();
   trendResize?.disconnect();
-  sales = salesForPeriod();
+  sales = salesForPeriod().map((store) => ({
+    ...store, flagged: hasPeerScan ? peerFlags.get(store.id).flagged : null,
+  }));
   const scope = scopedSales();
   if (state.page === "scan" && scope.length === 1) state.store = scope[0].id;
   const active = navigation.find((button) => button.dataset.page === state.page);
@@ -829,8 +842,8 @@ document.addEventListener("click", (event) => {
     }
     renderRows();
   } else if (callId) {
-    const entry = callId === "scan"
-      ? { source, periodEnding: period.ending, threshold,
+    const entry = callId === "peer-scan" ? peerScan : callId === "scan"
+      ? { source, periodEnding: period.ending,
           sales: sales.find(({ id }) => id === state.store),
           peerComparison: generated ? undefined : preview.stores.find(([id]) => id === state.store) }
       : preview.calls[callId];

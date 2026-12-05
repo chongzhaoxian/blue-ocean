@@ -37,6 +37,7 @@ def _copy_run(directory, run_id, world, started_at, *, bind=True):
     for record in records:
         record["run_id"] = run_id
     records[0]["started_at"] = started_at
+    records[0]["mode"] = "live"
     run.write_text("".join(json.dumps(record) + "\n" for record in records))
     if bind:
         run.with_suffix(".provenance.json").write_text(json.dumps({
@@ -56,6 +57,9 @@ def test_newer_run_from_different_world_cannot_supply_findings(tmp_path):
     bundle = load_investigations([matching, mismatched, unbound], world_sha256=selected)
 
     assert bundle["stores"]["S05"]["run_id"] == "matching"
+    assert bundle["peer_scan"]["run_id"] == "matching"
+    assert bundle["peer_scan"]["tool"] == "scan"
+    assert bundle["peer_scan"]["agent"] == "coordinator"
     assert {row["file"] for row in bundle["errors"]} == {mismatched.name, unbound.name}
     assert not load_investigations([matching])["stores"]
 
@@ -68,6 +72,7 @@ def test_invalidated_log_binding_is_skipped(tmp_path):
     bundle = load_investigations([replay], world_sha256=selected)
 
     assert not bundle["stores"]
+    assert "peer_scan" not in bundle
     assert "log has changed" in bundle["errors"][0]["reason"]
 
 

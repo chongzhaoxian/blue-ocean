@@ -22,7 +22,7 @@ The app expects these paths relative to that directory:
 
 | File | Dashboard use |
 | --- | --- |
-| `syn_sales_daily.csv` | Required. Weekly sales, year-over-year comparisons, and flags |
+| `syn_sales_daily.csv` | Required. Weekly sales and year-over-year comparisons |
 | `syn_stores.csv` | Required unless the repo's generator roster is present or `BO_STORE_MASTER` points to it. Areas, locations, and opening dates |
 | `online/syn_online.csv`, `online/syn_delivery_cells.csv` | Weekly catchment online sales and cells |
 | `competitors/syn_competitors.csv` | Nearby competitors, distances, and opening dates |
@@ -31,7 +31,7 @@ The app expects these paths relative to that directory:
 | `calendar_events.csv` | Optional calendar override for the same export |
 | `asm_calendar_daily.csv` | Payday and mega-sale assumptions alongside calendar events |
 
-The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Month** and **Year** filters select reporting weeks by their ending dates and compare them with the matching weeks last year. Use the multi-select filters for stores, formats, and areas to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year flag. Open store details from the table to see the latest reporting period’s generated evidence.
+The app aggregates daily in-store sales by week and credits online cells to the nearest eligible store within 5 km. The **Month** and **Year** filters select reporting weeks by their ending dates and compare them with the matching weeks last year. Use the multi-select filters for stores, formats, and areas to scope the overview. Stores without a full prior-year period still appear in current sales and are excluded from the year-over-year comparison. Open store details from the table to see the latest reporting period’s generated evidence.
 
 ### DuckDB worlds
 
@@ -73,6 +73,11 @@ The dashboard selects the newest completed run per store whose provenance matche
 selected world and unchanged log. The CSV-only view shows sales and the separately
 labelled fixture example. A saved summary can be placed beside the log as
 `<run_id>.summary.txt`.
+
+The map and store list use the recorded holiday-aligned peer scan from a
+completed investigation bound to the selected world. Month and year filters
+change the sales comparison while the recorded scan keeps its own window.
+Datasets without a matching scan show the flag status as unavailable.
 
 Expand **Reviewer decisions** to open the exact tool calls behind the finding and
 the reviewer verdict. Selecting a store displays the saved result.

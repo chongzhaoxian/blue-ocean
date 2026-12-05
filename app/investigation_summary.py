@@ -63,6 +63,8 @@ def load_investigations(
     stores = {}
     timestamps = {}
     errors = []
+    peer_scan = None
+    peer_scan_time = None
     for path in sorted(paths):
         try:
             path = _public_path(path, ".jsonl")
@@ -141,9 +143,18 @@ def load_investigations(
                 "calls": {call_id: evidence for call_id, evidence in calls.items() if call_id in cited},
                 "fixture": fixture, "run_id": header.run_id, "date": started_at.date().isoformat(),
             }
+            if fixture or header.mode == "live":
+                scan = next((call for call in calls.values() if call["tool"] == "scan"
+                             and call["agent"] == "coordinator" and call["run_id"] == header.run_id), None)
+                if scan is not None and (peer_scan_time is None or started_at > peer_scan_time):
+                    peer_scan = scan | {"fixture": fixture}
+                    peer_scan_time = started_at
         except (KeyError, OSError, TypeError, ValueError) as error:
             errors.append({"file": path.name, "reason": str(error)})
-    return {"stores": stores, "errors": errors}
+    result = {"stores": stores, "errors": errors}
+    if peer_scan is not None:
+        result["peer_scan"] = peer_scan
+    return result
 
 
 
