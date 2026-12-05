@@ -90,3 +90,8 @@ evidence or public web sources based on the question. Public web requests
 carry only the public question and public chat history. Both chat paths use
 GPT-6.2 Sol with Fast processing requested. Historical weeks and detailed
 store, trend and map controls are in the **Sales, map & stores** tab.
+
+For a synthetic rehearsal preview, set `BO_REHEARSAL_DIR` to the
+directory containing its manifest, verification report, and
+`deterministic-checks/` logs. Point `BO_SALES_DB` to the matching
+DuckDB. The preview labels these results as recorded reviewer checks.

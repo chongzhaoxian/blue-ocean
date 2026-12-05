@@ -8,6 +8,7 @@ import streamlit as st
 
 from app.investigation_summary import file_sha256, load_investigations
 from app.map_references import with_map_references
+from app.rehearsal import load_rehearsal
 from app.sales_data import load_exports, load_sales
 from config.constants import DATA_DIR, SEEDS
 
@@ -16,6 +17,14 @@ APP_DIR = Path(__file__).resolve().parent
 
 
 def dashboard_investigations(world_sha256: str | None) -> dict:
+    rehearsal = os.environ.get("BO_REHEARSAL_DIR")
+    if rehearsal:
+        try:
+            if world_sha256 is None:
+                raise ValueError("Select the DuckDB world used by the rehearsal.")
+            return load_rehearsal(Path(rehearsal).expanduser(), world_sha256)
+        except (KeyError, OSError, TypeError, ValueError) as error:
+            return {"stores": {}, "errors": [{"file": "", "reason": str(error)}], "rehearsal": True}
     runs = os.environ.get("BO_RUNS_DIR")
     if runs:
         directory = Path(runs).expanduser()
@@ -75,7 +84,7 @@ if __name__ == "__main__":
             directory = Path(export_path).expanduser()
             sales = load_exports(directory, store_master=roster)
         elif world.is_file():
-            if os.environ.get("BO_RUNS_DIR"):
+            if os.environ.get("BO_RUNS_DIR") or os.environ.get("BO_REHEARSAL_DIR"):
                 world_sha256 = file_sha256(world, ".duckdb")
             sales = load_sales(world, store_master=roster)
             if world_sha256 is not None and world_sha256 != file_sha256(world, ".duckdb"):
@@ -105,6 +114,10 @@ if __name__ == "__main__":
             week = weeks[0] if weeks else None
             if week:
                 st.session_state["reporting_week"] = week
+        if investigations.get("rehearsal"):
+            st.info("Synthetic rehearsal · Recorded reviewer checks")
+            for error in investigations["errors"]:
+                st.error(error["reason"])
         overview, details = st.tabs(["Weekly overview", "Sales, map & stores"])
         with overview:
             st.title("Weekly overview")

@@ -240,3 +240,11 @@ def test_annual_calendar_is_not_embedded_in_streamlit(monkeypatch, tmp_path):
     assert 'id="calendar-year"' not in html
     assert "const calendarData = " not in html
     assert "End-of-school-year break" not in html
+
+
+def test_rehearsal_rejects_a_report_for_another_world(tmp_path):
+    from app.rehearsal import load_rehearsal
+
+    (tmp_path / "manifest.json").write_text(json.dumps({"world_sha256": "original"}))
+    with pytest.raises(ValueError, match="different sales world"):
+        load_rehearsal(tmp_path, "different")

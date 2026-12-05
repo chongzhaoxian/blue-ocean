@@ -348,10 +348,10 @@ function reviewedFindings(store, linkToEvidence = false) {
       <p>${evidenceLinks(finding_call_ids, "Finding evidence")} ${evidenceLinks(call_ids, "Reviewer evidence")}</p></li>`).join("");
   return `<section class="panel detail reviewed-finding">
     <div class="detail-header"><h3>${html(run.title)}</h3>
-      <span class="pill neutral">${run.fixture ? "Fixture replay" : "Recorded investigation"}</span></div>
+      <span class="pill neutral">${run.rehearsal ? "Recorded reviewer check" : run.fixture ? "Fixture replay" : "Recorded investigation"}</span></div>
     <p>${html(run.summary)}</p>
     ${linkToEvidence ? "" : `<div class="finding-next"><strong>What to do next</strong><p>${html(run.next_step)}</p></div>`}
-    <p class="finding-meta">${run.fixture ? "Separate from the selected sales data." :
+    <p class="finding-meta">${run.rehearsal ? "Synthetic rehearsal evidence." : run.fixture ? "Separate from the selected sales data." :
       `Reviewed run started ${openingDate(run.date)} · Independent of the selected sales period.`}</p>
     ${verdicts ? `<details><summary>Reviewer decisions</summary><ul class="reviews-list">${verdicts}</ul></details>` : ""}
     ${evidence}
