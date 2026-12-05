@@ -3,17 +3,24 @@
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from agent_team.analysts import Tool, run_analyst
+from agent_team.reviewing import ReviewedFinding
 from agent_team.run_log import RunLogWriter, call_logged_tool
 from schemas import Finding, StoreResult, ToolEnvelope, Verdict
 
 _CAUSES = ("online", "stock", "competition")
 
 Analyst = Callable[[str, RunLogWriter, str, Mapping[str, Tool]], Awaitable[Finding]]
-Reviewer = Callable[[Finding, RunLogWriter], Awaitable[Verdict | Mapping[str, Any]]]
-Summarizer = Callable[[StoreResult, Sequence[Verdict]], Awaitable[str]]
+Reviewer = Callable[[Finding, RunLogWriter], Awaitable[ReviewedFinding | Verdict | Mapping[str, Any]]]
+
+
+class Summarizer(Protocol):
+    async def __call__(self, result: StoreResult, verdicts: tuple[Verdict, ...],
+                       *, log_path: Path) -> str: ...
+
+
 Ranker = Callable[[Sequence[Finding]], str]
 
 
@@ -62,7 +69,16 @@ async def run_investigation(
         verdicts: list[Verdict] = []
         accepted: list[Finding] = []
         for finding in findings:
-            verdict = Verdict.model_validate(await reviewer(finding, writer))
+            reviewed = await reviewer(finding, writer)
+            if isinstance(reviewed, ReviewedFinding):
+                final_finding = reviewed.finding
+                if (final_finding.run_id, final_finding.store_id, final_finding.cause) != (
+                    finding.run_id, finding.store_id, finding.cause,
+                ):
+                    raise ValueError("reviewed finding does not match the investigation")
+                finding = final_finding
+                reviewed = reviewed.verdict
+            verdict = Verdict.model_validate(reviewed)
             if (verdict.run_id, verdict.finding_id) != (writer.run_id, finding.finding_id):
                 raise ValueError("verdict does not match the finding in this run")
             writer.append({"type": "verdict", **verdict.model_dump()})
@@ -91,5 +107,5 @@ async def run_investigation(
             "result": status, "top_cause": top_cause,
         })
         writer.append({"type": "store_result", **result.model_dump()})
-        summary = await summarize(result, tuple(verdicts))
+        summary = await summarize(result, tuple(verdicts), log_path=writer.path)
         return Investigation(writer.path, result, summary)

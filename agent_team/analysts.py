@@ -39,6 +39,7 @@ async def run_analyst(
     tools: Mapping[str, Tool],
     *,
     model: str | Model | None = None,
+    revision: tuple[Finding, str] | None = None,
 ) -> Finding:
     """Run one analyst using injected, read-only tool adapters.
 
@@ -106,9 +107,19 @@ async def run_analyst(
         output_type=Finding,
         model=model,
     )
+    request: dict[str, Any] = {"run_id": writer.run_id, "store_id": store_id}
+    if revision is not None:
+        original, feedback = revision
+        if (original.run_id, original.store_id, original.cause) != (writer.run_id, store_id, cause):
+            raise ValueError("revision does not match this analyst assignment")
+        request["revision"] = {
+            "previous_finding": original.model_dump(),
+            "reviewer_feedback": feedback,
+            "instruction": "Address the review feedback using new tool evidence and use a new finding_id.",
+        }
     result = await Runner.run(
         analyst,
-        json.dumps({"run_id": writer.run_id, "store_id": store_id}),
+        json.dumps(request),
         run_config=RunConfig(tracing_disabled=True),
     )
     finding = Finding.model_validate(result.final_output)
@@ -116,5 +127,7 @@ async def run_analyst(
         raise ValueError("finding does not match the assigned run, store, and cause")
     if not finding.call_ids or not set(finding.call_ids) <= cited_calls:
         raise ValueError("finding must cite calls logged by this analyst in the current run")
+    if revision is not None and finding.finding_id == revision[0].finding_id:
+        raise ValueError("a revision must use a new finding_id")
     writer.append({"type": "finding", **finding.model_dump()})
     return finding

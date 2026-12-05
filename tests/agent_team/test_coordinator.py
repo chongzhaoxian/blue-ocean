@@ -88,12 +88,12 @@ def test_fixture_coordinator_order_outcome_and_replay(tmp_path, has_gap, accepte
         ranked.extend(finding.cause for finding in findings)
         return ranking
 
-    async def summarize(result, verdicts):
+    async def summarize(result, verdicts, *, log_path):
         steps.append("summary")
         assert isinstance(result, StoreResult)
         assert (result.result, result.top_cause) == expected
         assert [verdict.finding_id for verdict in verdicts] == list(CAUSES)
-        assert read_run(tmp_path / "b3-mini.jsonl")[-1].root.type == "store_result"
+        assert read_run(log_path)[-1].root.type == "store_result"
         return "Fixture summary."
 
     started = perf_counter()
