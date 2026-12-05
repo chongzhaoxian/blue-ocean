@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blue Ocean | Store performance</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../fixtures/ui-preview.js"></script>
+  <script defer src="dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">≋</span><strong>Blue Ocean</strong><span class="scope">Business Intelligent Dashboard</span></div>
+    <span class="pill neutral">SYNTHETIC</span>
+  </header>
+  <nav class="page-nav" aria-label="Workspace">
+    <button data-page="scan">Performance overview</button>
+    <button data-page="store" hidden>Store details</button>
+    <button data-page="score">Scorecard</button>
+  </nav>
+  <main id="page"></main>
+  <dialog id="trace" aria-labelledby="trace-title">
+    <form method="dialog"><button class="button">Close</button></form>
+    <h2 id="trace-title">Evidence trace</h2>
+    <div id="trace-content"></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,57 @@
+// Illustrative UI inputs. These values are independent of the statistics pipeline.
+const preview = {
+  asOf: "2026-W44",
+  scanSource: "UI fixture · weekly scan",
+  // Prior-year in-store sales in RM for the same four-week reporting period.
+  priorYearSales: [420000, 310000, 390000, 280000, 350000, 460000, 275000, 405000, 290000, 370000,
+    295000, 415000, 305000, 385000, 320000, 400000, 285000, 430000, 300000, 410000],
+  run: { run_id: "preview-001", started_at: "2026-12-05T11:00:00+08:00" },
+  stores: [
+    ["S01", "City centre", -13.8, -11.5, -14.8, -8.2, true],
+    ["S02", "Suburban", -14.1, -10.4, -13.9, -6.9, true],
+    ["S03", "City centre", -13.2, -10.9, -14.1, -7.7, true],
+    ["S04", "Suburban", -5.1, -2.4, -5.7, 0.9, false],
+    ["S05", "Suburban", -14.9, -11.8, -15.1, -8.5, true, "Cause accepted"],
+    ["S06", "City centre", -23.0, -0.8, -3.9, 2.3, false],
+    ["S07", "Suburban", -2.7, 0.3, -2.4, 3, false, "No gap"],
+    ["S08", "City centre", -14.4, -11.2, -14.2, -8.2, true, "Gap found, cause inconclusive"],
+    ["S09", "Suburban", -3.8, -0.5, -3.4, 2.4, false],
+    ["S10", "City centre", -2.6, 0.4, -2.5, 3.3, false],
+    ["S11", "Suburban", -3.4, -0.3, -3, 2.4, false],
+    ["S12", "City centre", -2.9, 0.1, -2.7, 2.9, false],
+    ["S13", "Suburban", -1.8, 1.2, -1.3, 3.7, false],
+    ["S14", "City centre", -3.1, -0.2, -2.9, 2.5, false],
+    ["S15", "Suburban", -4.2, -1.1, -4.1, 1.9, false],
+    ["S16", "City centre", 6.2, 0.7, -2.2, 3.6, false],
+    ["S17", "Suburban", -2.5, 0.6, -2, 3.2, false],
+    ["S18", "City centre", -3.6, -0.6, -3.2, 2, false],
+    ["S19", "Suburban", -1.5, 1.4, -1.5, 4.3, false],
+    ["S20", "City centre", -3.2, -0.1, -2.9, 2.7, false],
+  ],
+  calls: {
+    trend: { call_id: "trend", tool: "compare_with_peers", window: "2026-W14 to 2026-W44", details: {
+      weeks: ["W14", "W16", "W18", "W20", "W22", "W24", "W26", "W28", "W30", "W32", "W34", "W36", "W38", "W40", "W42", "W44"],
+      peers: [-2, -3, -2, -3, -2, -3, -2, -3, -2, -3, -2, -3, -2, -3, -2, -3],
+      store: [-2, -3, -5, -9, -14, -15, -13, -15, -14, -15, -13, -15, -14, -14, -15, -14],
+      onset: "W16", opening: "W28",
+    } },
+    quality: { call_id: "quality", tool: "data_check", details: { message: "Removed duplicate sales records for 2026-W30." } },
+    channel: { call_id: "channel", tool: "channel_split", estimate: 48.6, low: 35.2, high: 62, details: {
+      combinedGap: -0.7, combinedLow: -3.2, combinedHigh: 1.8,
+      radiusKm: 5, cellKm: 1, cells: [[-2,0,38],[-1,-2,51],[-1,-1,72],[-1,0,83],[-1,1,49],[0,-2,57],[0,-1,92],[0,0,105],[0,1,87],[0,2,65],[1,-1,81],[1,0,97],[1,1,73],[2,0,64],[2,1,44]],
+      competitor: { x: 2, y: -2, label: "Rival opening · W28" },
+    } },
+    event: { call_id: "event", tool: "before_after", estimate: -0.8, low: -3.4, high: 1.8, window: "Six weeks either side of W28" },
+    pre: { call_id: "pre", tool: "before_after", estimate: -12, low: -15.3, high: -8.7, window: "Six weeks before W28" },
+    controls: { call_id: "controls", tool: "choose_controls", details: { control_ids: ["S11","S15","S17"] } },
+  },
+  findings: [
+    { finding_id: "online", cause: "Shift to online", claim: "Customers shifted purchases online", effect: 48.6, low: 35.2, high: 62, call_ids: ["channel"], evidence_for: ["Catchment online growth exceeded peer growth."], evidence_against: ["The combined sales gap still has uncertainty around zero."] },
+    { finding_id: "competition", cause: "Competition", claim: "A nearby rival caused the sales decline", effect: -0.8, low: -3.4, high: 1.8, call_ids: ["event"], evidence_for: ["A nearby rival opened during the decline."], evidence_against: ["Sales were already below baseline before the opening."] },
+  ],
+  verdicts: [
+    { finding_id: "online", result: "accepted", rule: "accept.all_rules_passed", reason: "Online growth exceeded peers and the combined sales gap interval includes zero.", call_ids: ["channel"] },
+    { finding_id: "competition", result: "rejected", rule: "competition.pre_event_level", reason: "The pre-opening gap was already significantly below baseline.", call_ids: ["pre"] },
+  ],
+  test: { action: "Run a click-and-collect promotion in the catchment and credit online sales to the store’s target.", treated: "S05", metric: "Combined in-store and catchment-online sales", weeks: 6 },
+};
