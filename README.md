@@ -1,11 +1,25 @@
 # Blue Ocean
 
-A hackathon prototype that investigates sales gaps across fictional retail stores.
+Blue Ocean is a hackathon prototype for regional retail managers. It compares
+weekly store performance, investigates sales gaps, and shows the evidence behind
+each reviewed finding. Store and sales data are synthetic.
 
-1. From your clone or worktree, run `uv sync --python 3.11`.
-2. Read [AGENTS.md](AGENTS.md) and the [freeze-hour brief](docs/briefs/0-freeze-hour.md). Pick up the brief for your role from the Team board.
-3. Run `uv run python -m pytest --import-mode=importlib` before opening a pull request. Pytest reports `no tests ran` until the first tests land.
+## Run locally
 
-See the [organiser briefing summary](docs/organiser-briefing.md) for submission requirements, judging format and schedule discrepancies.
+```sh
+uv sync --python 3.11
+uv run streamlit run app/main.py
+```
 
-Raw data, generated worlds, sealed answers, run logs, and API keys belong in `~/blue-ocean-data/` on each laptop.
+The dashboard opens with a bundled synthetic preview when a local world is
+unavailable. Read the [dashboard guide](app/README.md) for dataset setup and the
+[agent guide](agent_team/README.md) for live investigations. Live AI features
+use GPT-6.2 Sol with Fast processing requested.
+
+Keep local data, run logs and the OpenAI API key in `~/blue-ocean-data/`.
+The API key belongs in that directory’s `.env` file.
+
+## Develop
+
+Run `uv run python -m pytest --import-mode=importlib` before submitting changes.
+See [AGENTS.md](AGENTS.md) for the team workflow and repository conventions.
