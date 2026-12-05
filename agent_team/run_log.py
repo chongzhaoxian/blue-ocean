@@ -7,6 +7,7 @@ from typing import Any, Callable, Mapping
 from uuid import uuid4
 
 from config.constants import DATA_DIR
+from replay.paths import investigation_path
 from schemas import RunLogLine, ToolEnvelope
 
 
@@ -25,8 +26,10 @@ class RunLogWriter:
         ):
             raise ValueError("run_id must be a safe filename stem")
         directory = DATA_DIR / "runs" if runs_dir is None else Path(runs_dir)
-        directory.mkdir(parents=True, exist_ok=True)
+        directory = investigation_path(directory)
         self.path = directory / (self._run_id + ".jsonl")
+        investigation_path(self.path)
+        directory.mkdir(parents=True, exist_ok=True)
         self._stream = self.path.open("x", encoding="utf-8", newline="\n")
         try:
             self._write(line)

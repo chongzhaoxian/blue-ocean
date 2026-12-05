@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from replay.paths import investigation_path
 from schemas import RunLogLine
 
 
@@ -13,7 +14,7 @@ class ReplayError(ValueError):
 
 def read_run(path: str | Path) -> list[RunLogLine]:
     """Return validated flat log records in file order."""
-    path = Path(path)
+    path = investigation_path(Path(path))
     records: list[RunLogLine] = []
     with path.open("rb") as stream:
         for number, raw_line in enumerate(stream, start=1):
