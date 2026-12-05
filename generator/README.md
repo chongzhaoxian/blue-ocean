@@ -1,5 +1,9 @@
 Public-data loaders and the synthetic world generator. Role A owns this directory.
 
+## Rebuild the datasets locally
+
+From the repository root, run `uv sync --python 3.11` once, then use the commands below. Use seed 1 for the seeded builds. Run in-store sales before stockouts, since stockouts use the daily sales keys. Build reviews after stockouts, online sales, and competitor openings. Keep generated CSVs in the local data folder or a temporary folder.
+
 ## Store master
 
 [`syn_stores.csv`](syn_stores.csv) is the **SYNTHETIC** 30-store Klang Valley roster. `store_id` is the stable join key for sales and stockouts. `area_name` identifies the neighbourhood or township. `area_type` is the demo's peer-group label. `store_format` identifies a major mall, tier 2 mall, tier 3 mall, retail park or standalone store. The mall tiers are scenario assumptions.
@@ -19,13 +23,77 @@ The assumed full-year in-store targets for 2024, 2025 and 2026 are RM56 million,
 Generate the clean full-network exports from the repository root. No sales are recorded before opening. Omit `--detail-output` to generate only the A–F file.
 
 ```sh
-python3 -m generator.build_in_store_sales \
+uv run python -m generator.build_in_store_sales \
   --first-week 2024-W01 --as-of-week 2026-W44 --seed 1 \
-  --output "$HOME/blue-ocean-data/worlds/syn_sales_daily.csv" \
-  --detail-output "$HOME/blue-ocean-data/worlds/syn_sales_daily_detail.csv"
+  --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/syn_sales_daily.csv" \
+  --detail-output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/syn_sales_daily_detail.csv"
 ```
 
 Use the [assortment catalog](in_store_assortment.csv) to split daily A–F sales into marketed audience, subcategory and collection. The detailed export contains one row per sold combination of store, date, category, audience, subcategory and collection. Zero-activity rows are available in the A–F export. `Raya` is stocked during the seasonal window in the sales plan, based on the published first day of Hari Raya Aidilfitri. The audience describes the product range. Units and RM sales sum back exactly to the A–F export by store, date and category.
+
+## Daily online sales
+
+The **SYNTHETIC** online export uses the same date window, store openings and revenue assumptions as the full-network in-store sales. The annual online targets use the shared 15%, 17% and 19% channel shares and the in-store targets. The 2026 export ends on 1 November, so its sales cover part of the year. The [online sales plan](online_sales_plan.json) boosts demand on the last calendar day of each month and on the 9.9, 10.10, 11.11 and 12.12 campaigns from the calendar. These online-only weights redistribute annual revenue across dates.
+
+- `syn_delivery_cells.csv` maps cell IDs to latitude and longitude. These are the centres of synthetic 1 km UTM cells within 6 km of a store pin. The grid contains only geometry and IDs. Population, district income and delivery addresses are outside this export.
+- `syn_online_daily.csv` has one row for each cell and date, with `orders` and `value_rm`. Stores contribute demand only after opening, and their contribution decreases with distance from the cell.
+- `syn_online.csv` sums daily orders and sales by cell and ISO week for the existing weekly schema. The channel-split tool expects matching `cell_id` values in the world's `pub_cells` table. Use the delivery-cell lookup for standalone attribution to the nearest store within the shared 5 km radius.
+
+Generate the three CSVs from the repository root.
+
+```sh
+uv run python -m generator.build_online_sales \
+  --seed 1 --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/online"
+```
+
+## Daily stockouts
+
+The **SYNTHETIC** stockout export uses each `store_id`, `date` and A–F `category` from the daily in-store sales CSV. The sales keys determine the opening-date coverage. `syn_stock_daily.csv` records `out_of_stock` for each key, including `false` on ordinary days. A true flag means at least one tracked item in the category ran out during the day, so the category can still record sales.
+
+The baseline samples roughly 0.3 stockout days per full store-category week, independently of sales. `syn_stock.csv` counts flagged days by store, Monday `week_start` and category. These exports describe background stockouts. Testing a stockout-driven decline requires a matched sales scenario.
+
+```sh
+uv run python -m generator.build_stockouts \
+  --sales "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/syn_sales_daily.csv" --seed 1 \
+  --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/stock"
+```
+
+## Competitor openings
+
+`syn_competitors.csv` contains **18 SYNTHETIC** openings near stores in the 30-store network. There is one row per fictional rival, with `competitor_id`, `name`, `lat`, `lon`, `opening_date` (ISO date) and `category` (retailer assortment). General fashion rivals carry a broad range of clothing across audiences. Specialists focus on menswear, womenswear, kidswear, sportswear, modestwear, traditional wear, or denim and casualwear. The [opening plan](competitor_openings_plan.csv) supplies the synthetic dates, categories and target distances. The original W18 and W28 scenario events fall on 2 May and 11 July 2026.
+
+The exported pins are synthetic positions calculated from the store locations in UTM zone 47N. They preserve the planned scenario distances. A separate local `competitor_retail_verification.csv` can record OpenStreetMap candidate points and their measured distances for review. Any associated change in sales is generated separately.
+
+```sh
+uv run python -m generator.build_competitors \
+  --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/competitors/syn_competitors.csv"
+```
+
+The opening plan marks `C05` (Rival E, W18, near S03 and S04) and `C07` (Rival G, W28, near S05) as the fixed scenario openings. `C06` and `C08` are their two background events. For the fixed evaluation, export just those four openings. The `event_set` labels stay in the plan and are omitted from both CSV exports.
+
+```sh
+uv run python -m generator.build_competitors --evaluation-only \
+  --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/competitors/syn_competitors_evaluation.csv"
+```
+
+For the weekly DuckDB tools, derive `open_week` from the date when loading the existing world table. Replace `path/to/syn_competitors.csv` with the generated path.
+
+```sql
+INSERT INTO syn_competitors (competitor_id, name, lat, lon, open_week)
+SELECT competitor_id, name, lat, lon, strftime(opening_date::DATE, '%G-W%V')
+FROM read_csv('path/to/syn_competitors.csv');
+```
+
+## Customer reviews
+
+`syn_reviews.csv` contains **SYNTHETIC** reviews with `review_id`, `store_id`, `review_date`, `rating`, `language` and `text`. It uses the same opening dates and sales cutoff as the store roster. The [review templates](review_templates.json) are prewritten for deterministic generation, with 16 English and 4 Malay reviews per store and a mix of positive, mixed and negative ratings.
+
+Stock complaints use dates with matching stockout flags. Rival mentions follow nearby openings, and campaign shopping mentions use campaign dates with online orders in nearby cells. S02 uses stockout dates for its affected categories, S03 mentions Rival E, and S09 has parking complaints across weeks W22–W26. The reviews are supporting evidence. Run the builder against the same sales world you intend to analyse, since it uses the stockout, online and competitor exports supplied for that world.
+
+```sh
+uv run python -m generator.build_reviews --seed 1 \
+  --output "${BO_DATA_DIR:-$HOME/blue-ocean-data}/worlds/reviews/syn_reviews.csv"
+```
 
 ## Calendar and holidays
 
@@ -39,7 +107,7 @@ Generate the four CSVs in a temporary folder from the repository root. Use that 
 
 ```sh
 calendar_output_dir=$(mktemp -d "${TMPDIR:-/tmp}/blue-ocean-calendar.XXXXXX")
-python3 generator/calendar/build_calendar.py \
+uv run python -m generator.calendar.build_calendar \
   --first-week 2024-W01 --as-of-week 2026-W44 --output "$calendar_output_dir"
 ```
 

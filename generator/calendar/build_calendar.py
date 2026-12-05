@@ -21,6 +21,11 @@ def dates_between(start: date, end: date):
         yield start + timedelta(days=offset)
 
 
+def is_payday(day: date) -> bool:
+    """Return the shared month-end payday assumption for a date."""
+    return day.day == calendar.monthrange(day.year, day.month)[1]
+
+
 def read_events(source: Path):
     holidays = defaultdict(list)
     breaks = set()
@@ -71,7 +76,7 @@ def build(first_week: str, as_of_week: str, output: Path) -> None:
         for day in dates_between(monday, monday + timedelta(days=6)):
             names = holidays.get(day, [])
             school_break = day in breaks
-            payday = day.day == calendar.monthrange(day.year, day.month)[1]
+            payday = is_payday(day)
             mega_sale = mega_sale_dates.get((day.month, day.day), '')
             public_daily.append((
                 day, monday, year, week, json.dumps(names), str(school_break).lower(),
