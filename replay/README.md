@@ -38,3 +38,36 @@ run is pending.
 
 Each summary was checked with `validate_replay_summary` against its paired
 log. The historical mini logs are local inputs.
+
+
+## Verify B1–B6 without an API key
+
+From a clean checkout, install the locked dependencies and run the Role B
+suite. The SDK-facing tests use scripted responses, and the B6 smoke test
+runs the deterministic fallback against the checked-in DuckDB fixture. The
+suite also validates the saved demo and judge replay summaries.
+
+```powershell
+uv sync --locked --python 3.11
+uv run --locked python -m pytest --import-mode=importlib tests/agent_team
+```
+
+### Regenerate the full B6 fallback batch
+
+From the repository root, choose a fresh output directory under the ignored
+`runs/` folder. These commands do not load credentials or call an API.
+
+```powershell
+uv run python -m generator.build_planted --output runs/b6/worlds
+uv run python -m replay.fallback runs/b6/worlds runs/b6/replays
+```
+
+The fallback uses deterministic evidence selection, D6 verdict rules, and a
+validated template summary. It writes schema-validated JSONL and a paired
+`.summary.txt` for the demo stores, six judge worlds, and the held-out stores.
+It does not exercise live model reasoning or certify playback in the app.
+Do not overwrite an existing run directory when regenerating the bundle.
+
+The nine demo and judge fallback pairs are saved in `replay/b6-fallback/`.
+The same commands regenerate the twenty held-out pairs for scoring. Those
+held-out outputs are local artifacts, not part of the demo replay bundle.

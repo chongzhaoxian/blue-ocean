@@ -12,7 +12,7 @@ from schemas import Finding, StoreResult, ToolEnvelope, Verdict
 
 _CAUSES = ("online", "stock", "competition")
 
-Analyst = Callable[[str, RunLogWriter, str, Mapping[str, Tool]], Awaitable[Finding]]
+Analyst = Callable[[str, RunLogWriter, str, Mapping[str, Tool]], Awaitable[Finding | None]]
 Reviewer = Callable[[Finding, RunLogWriter], Awaitable[ReviewedFinding | Verdict | Mapping[str, Any]]]
 
 
@@ -36,7 +36,7 @@ class Investigation:
 async def run_investigation(
     header: Mapping[str, Any],
     *,
-    has_gap: bool,
+    has_gap: bool | Callable[[RunLogWriter], bool],
     data_check: Tool,
     build_tools: Callable[[ToolEnvelope], Mapping[str, Tool]],
     reviewer: Reviewer,
@@ -48,18 +48,28 @@ async def run_investigation(
     """Run one store investigation with the scan flag and injected collaborators.
 
     Bind data_check and build_tools to the selected world before calling.
+    A callable gap check runs after data_check and can log scan evidence.
     The analyst owns its tool and finding records. The reviewer returns a
-    verdict for the coordinator to append. Summary text is returned separately
+    verdict for the coordinator to append. A competition analyst callback may
+    return None after logging that the world has no nearby openings.
+    Summary text is returned separately
     because the frozen replay schema has no summary record.
     """
     with RunLogWriter(header, runs_dir=runs_dir) as writer:
         store_id = header["store_id"]
         quality = call_logged_tool(writer, "data_check", data_check)
+        gap = has_gap(writer) if callable(has_gap) else has_gap
         tools = build_tools(quality)
 
         findings: list[Finding] = []
         for cause in _CAUSES:
             finding = await analyst(cause, writer, store_id, tools)
+            if finding is None and cause == "competition":
+                # Live preflight logs an empty rival directory. The schema
+                # requires an actual opening for a competition finding.
+                continue
+            if finding is None:
+                raise ValueError(f"{cause} analyst returned no finding")
             if (finding.run_id, finding.store_id, finding.cause) != (
                 writer.run_id, store_id, cause,
             ):
@@ -89,7 +99,7 @@ async def run_investigation(
                 accepted.append(finding)
 
         top_cause = None
-        if not has_gap:
+        if not gap:
             status = "no gap"
         elif not accepted:
             status = "gap found but inconclusive"
