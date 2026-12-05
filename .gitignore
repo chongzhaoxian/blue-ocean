@@ -8,6 +8,9 @@
 /worlds/
 /sealed/
 /runs/
+syn_sales_daily.csv
+syn_sales_daily_detail.csv
+/artifacts-b2-*/**/*.csv
 
 # Python and macOS artifacts
 __pycache__/

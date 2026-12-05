@@ -1,0 +1,2 @@
+{"type":"run","run_id":"sample-b1","world":1,"store_id":"S05","mode":"replay","started_at":"2025-07-28T12:00:00+00:00"}
+{"type":"tool_call","run_id":"sample-b1","agent":"data_check","at":"2025-07-28T12:00:00+00:00","call_id":"sample-data-check","tool":"data_check","inputs":{"store_id":"S05"},"estimate":null,"low":null,"high":null,"n":0,"window":null,"details":{"repaired":["duplicate W30"]}}
