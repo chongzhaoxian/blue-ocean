@@ -89,3 +89,29 @@ def test_writer_refuses_unsafe_or_duplicate_run_id(tmp_path):
         with pytest.raises(FileExistsError):
             RunLogWriter(HEADER, runs_dir=tmp_path)
     assert len(read_run(writer.path)) == 1
+
+
+def test_writer_rejects_verdict_with_unlogged_evidence(tmp_path):
+    with RunLogWriter(HEADER, runs_dir=tmp_path) as writer:
+        with pytest.raises(ValueError, match="unlogged tool call"):
+            writer.append({
+                "type": "verdict", "run_id": writer.run_id, "finding_id": "finding",
+                "result": "rejected", "rule": "competition.pre_event_level",
+                "reason": "The reviewer cited a missing call.",
+                "call_ids": ["not-recorded"], "sent_back": False,
+            })
+    assert [line.model_dump() for line in read_run(writer.path)] == [HEADER]
+
+
+def test_wrapper_rejects_evidence_for_a_different_call(tmp_path):
+    def tool(*, call_id):
+        return {
+            "call_id": "not-the-assigned-id", "tool": "data_check", "inputs": {},
+            "estimate": None, "low": None, "high": None, "n": 0, "window": None,
+            "details": {},
+        }
+
+    with RunLogWriter(HEADER, runs_dir=tmp_path) as writer:
+        with pytest.raises(ValueError, match="assigned call_id"):
+            call_logged_tool(writer, "data_check", tool)
+    assert [line.model_dump() for line in read_run(writer.path)] == [HEADER]

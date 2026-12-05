@@ -18,6 +18,7 @@ class RunLogWriter:
         if line.root.type != "run":
             raise ValueError("the first record must be a run header")
         self._run_id = line.root.run_id
+        self._logged_tool_calls: set[str] = set()
         if (
             not re.fullmatch(r"[A-Za-z0-9_-]+", self._run_id)
             or PureWindowsPath(self._run_id + ".jsonl").is_reserved()
@@ -48,7 +49,12 @@ class RunLogWriter:
             raise ValueError("a run header is only allowed on the first line")
         if line.root.run_id != self.run_id:
             raise ValueError("record run_id does not match the log header")
+        record = line.root
+        if record.type in {"finding", "verdict"} and not self._logged_tool_calls.issuperset(record.call_ids):
+            raise ValueError("record references an unlogged tool call")
         self._write(line)
+        if record.type == "tool_call":
+            self._logged_tool_calls.add(record.call_id)
         return line
 
     def close(self) -> None:
@@ -72,7 +78,9 @@ def call_logged_tool(
     call_id = uuid4().hex
     result = tool(call_id=call_id, **kwargs)
     payload = result.model_dump() if isinstance(result, ToolEnvelope) else dict(result)
-    evidence = ToolEnvelope.model_validate({**payload, "call_id": call_id})
+    evidence = ToolEnvelope.model_validate(payload)
+    if evidence.call_id != call_id:
+        raise ValueError("tool result does not match its assigned call_id")
     writer.append({
         **evidence.model_dump(),
         "type": "tool_call",
