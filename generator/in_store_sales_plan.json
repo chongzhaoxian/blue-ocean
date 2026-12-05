@@ -1,0 +1,25 @@
+{
+  "annual_in_store_rm": {"2024": 56000000, "2025": 62000000, "2026": 68000000},
+  "categories": {
+    "A": {"name": "Womenswear tops and basics", "share": 0.25, "average_price_rm": 65},
+    "B": {"name": "Womenswear dresses and bottoms", "share": 0.20, "average_price_rm": 110},
+    "C": {"name": "Menswear tops and basics", "share": 0.16, "average_price_rm": 65},
+    "D": {"name": "Menswear bottoms and outerwear", "share": 0.12, "average_price_rm": 115},
+    "E": {"name": "Sportswear", "share": 0.15, "average_price_rm": 90},
+    "F": {"name": "Kidswear", "share": 0.12, "average_price_rm": 48}
+  },
+  "size_multiplier": {"S": 0.75, "M": 1.0, "L": 1.4},
+  "format_multiplier": {
+    "major mall": 1.18, "tier 2 mall": 1.0, "tier 3 mall": 0.88,
+    "retail park": 0.94, "standalone": 0.90
+  },
+  "demand_multiplier": {
+    "weekend": 1.32, "public_holiday": 1.13, "school_break": 1.06,
+    "payday": 1.12, "year_end": 1.15
+  },
+  "opening_ramp": {"days": 60, "initial_multiplier": 0.70},
+  "demand_noise": {"store_day": 0.10, "category_day": 0.15},
+  "seasonal_collections": {
+    "Raya": {"holiday": "Hari Raya Aidilfitri", "days_before": 28, "days_after": 1}
+  }
+}
