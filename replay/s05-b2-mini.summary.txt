@@ -1,0 +1,1 @@
+SYNTHETIC analyst mini run. The analysts logged checks for online sales, stock history, and a nearby rival opening. The run ends before reviewer verdicts.

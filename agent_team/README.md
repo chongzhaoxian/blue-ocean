@@ -35,9 +35,32 @@ the tool adapters for B2. The coordinator defaults to the B2 analyst runner.
 
 - `await reviewer(finding, writer)` returns a verdict or equivalent mapping.
   Use the writer for reviewer tool calls. The coordinator appends the verdict.
-- `await summarize(result, verdicts)` runs after the store result is logged.
+- `await summarize(result, verdicts, log_path=...)` runs after the store result is logged.
   The returned text is available as `investigation.summary`, not as a new
   JSONL record.
 - If a flagged store has multiple accepted findings, pass a deterministic
   `rank_accepted(findings)` that returns one accepted cause. The coordinator
   does not choose a statistic or silently rank by analyst order.
+
+## B4 reviewer and B5 summary
+
+Pass `make_reviewer(review_tools, revise=...)` from `agent_team.reviewing`
+as the coordinator's reviewer. Bind the D6 tool adapters to the selected
+world. They receive D6's keyword arguments plus a generated `call_id`.
+The rules own the result, rule name, and plain-language reason. The adapter
+logs evidence and returns the final verdict for the coordinator to append.
+To enable one send-back, use `make_revision_runner(analyst_tools, model=...)`.
+A revision is a separate logged finding with a new ID. The final verdict
+references that ID. An invalid subject after revision fails the run instead
+of fabricating a verdict.
+
+Pass `make_summary_agent(model=...)` from `agent_team.summary` as the
+summarizer. It validates the logged finding claims and verdict reasons before
+drafting. A bad draft gets one rewrite, then a template with no statistics.
+An unsupported number in a finding or verdict fails validation. Rewriting
+only the summary would leave the bad source statement in the replay.
+
+Use `validate_replay_summary(log_path, text)` to check a summary intended for
+replay. B5 returns summary text to the caller. It adds no JSONL record or
+unagreed sidecar format. Model-free tests can pass a scripted draft through
+`make_summarizer(draft)`.

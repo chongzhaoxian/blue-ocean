@@ -1,0 +1,1 @@
+SYNTHETIC logging sample. The data check recorded a duplicate-week repair. The sample ends before any cause is reviewed.
